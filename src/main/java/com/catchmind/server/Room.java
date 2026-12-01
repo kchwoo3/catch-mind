@@ -175,7 +175,6 @@ public class Room {
 
         broadcast("GAME_STARTED|" + TOTAL_ROUNDS);
         broadcast(buildScoresMessage());
-
         startNextRound();
         return null;
     }
@@ -195,7 +194,6 @@ public class Room {
 
     private synchronized void prepareAndBeginRound(int roundId, int roundNumber) {
         cancelTimer();
-
         if (players.size() < MIN_PLAYERS_TO_START) {
             cancelGameDueToLackOfPlayers();
             return;
@@ -287,15 +285,14 @@ public class Room {
         }
 
         String nick = sender.getNickname();
-
         if (sender.equals(currentDrawer) || correctNicknames.contains(nick)) {
             return true;
         }
 
         correctNicknames.add(nick);
         correctOrder.add(nick);
-        int rank = correctOrder.size();
 
+        int rank = correctOrder.size();
         int guesserPoints = switch (rank) {
             case 1 -> 100;
             case 2 -> 80;
@@ -339,6 +336,7 @@ public class Room {
 
         int finishedRoundId = currentRoundId;
         int finishedRoundNum = currentRound;
+
         broadcast("ROUND_END|" + finishedRoundId + "|" + reason + "|" + currentWord);
 
         if (finishedRoundNum >= TOTAL_ROUNDS) {
@@ -358,7 +356,7 @@ public class Room {
             public void run() {
                 synchronized (Room.this) {
                     if (!playing || currentRoundId != finishedRoundId || players.size() < MIN_PLAYERS_TO_START) {
-                        cancelTimer();
+                        this.cancel();
                         return;
                     }
                     if (countdown > 0) {
@@ -401,7 +399,7 @@ public class Room {
             public void run() {
                 synchronized (Room.this) {
                     if (!playing || currentRoundId != canceledRoundId || players.size() < MIN_PLAYERS_TO_START) {
-                        cancelTimer();
+                        this.cancel();
                         return;
                     }
                     if (countdown > 0) {
