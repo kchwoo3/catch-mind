@@ -606,7 +606,7 @@ public class GameRoomPanel extends JPanel {
 	        return;
 	    }
 
-	    wordLabel.setText("제시어 " + wordLetterCount + "글자 · 초성 " + hint);
+	    wordLabel.setText("초성: " + hint);
 	}
 	
 	void updateRemainingTime(int remainingSeconds) {
