@@ -449,6 +449,12 @@ public class GameRoomPanel extends JPanel {
 	    canvasNoticeLabel.setVisible(true);
 	}
 	
+	void handleRoundCountdown(int roundId, int seconds) {
+	    if (roundId == currentRoundId) {
+	        showRoundCountdown(seconds);
+	    }
+	}
+	
 	void showRoundCountdown(int seconds) {
 	    if (!roundTransitionActive || seconds < 1 || seconds > 3) {
 	        return;
