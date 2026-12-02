@@ -93,6 +93,7 @@ public class ClientMain {
 		switch (type) {
 		case "WORD" -> gameRoom.showWord(parts[2]);
 		case "WORD_LENGTH" -> gameRoom.showWordLength(Integer.parseInt(parts[2]));
+		case "ROUND_HINT" -> gameRoom.showWordHint(parts[2]);
 		case "ROUND_TIME" -> gameRoom.updateRemainingTime(Integer.parseInt(parts[2]));
 		case "DRAW_NOTIFY" -> handleDrawingSegment(gameRoom, parts);
 		case "CLEAR_NOTIFY" -> gameRoom.showDrawingCleared();
@@ -447,7 +448,7 @@ public class ClientMain {
 									continue;
 								}
 								boolean gameRoomMessage = switch (parts[0]) {
-								case "ROUND_START", "WORD", "WORD_LENGTH", "ROUND_TIME", "CORRECT_NOTIFY", "SCORES",
+								case "ROUND_START", "WORD", "WORD_LENGTH", "ROUND_HINT", "ROUND_TIME", "CORRECT_NOTIFY", "SCORES",
 						        "ROUND_END", "ROUND_CANCEL", "GAME_END", "DRAW_NOTIFY", "CLEAR_NOTIFY" -> true;
 								default -> false;
 								};
