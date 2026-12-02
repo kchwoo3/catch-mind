@@ -57,6 +57,9 @@ public class GameRoomPanel extends JPanel {
 	private final JProgressBar timeBar;
 	private final DrawingPanel canvasPanel;
 	private final JLabel canvasNoticeLabel = new JLabel();
+	private final JLabel roundCountdownLabel = new JLabel("", JLabel.CENTER);
+	private boolean roundTransitionActive;
+	private int roundCountdownSeconds;
 	private final Timer gameStartNoticeTimer =
 	        new Timer(1500, event -> canvasNoticeLabel.setVisible(false));
 	private final JPanel drawingTools;
@@ -135,7 +138,15 @@ public class GameRoomPanel extends JPanel {
 		canvasNoticeLabel.setFont(canvasNoticeLabel.getFont().deriveFont(Font.BOLD, 18f));
 		canvasNoticeLabel.setForeground(new Color(0x16366D));
 		canvasNoticeLabel.setVisible(false);
-		canvasPanel.add(canvasNoticeLabel);
+		roundCountdownLabel.setFont(roundCountdownLabel.getFont().deriveFont(Font.BOLD, 30f));
+		roundCountdownLabel.setForeground(new Color(0x16366D));
+		roundCountdownLabel.setVisible(false);
+
+		JPanel noticePanel = new JPanel(new BorderLayout(0, 6));
+		noticePanel.setOpaque(false);
+		noticePanel.add(canvasNoticeLabel, BorderLayout.CENTER);
+		noticePanel.add(roundCountdownLabel, BorderLayout.SOUTH);
+		canvasPanel.add(noticePanel);
 
 		drawingTools = canvasPanel.createToolsPanel();
 		drawingTools.setOpaque(false);
@@ -439,6 +450,7 @@ public class GameRoomPanel extends JPanel {
 	
 	void startRound(int roundNumber, int totalRounds, String drawerNickname, int roundSeconds) {
 		clearScoreHighlights();
+		clearRoundCountdown();
 	    boolean firstRound = currentRoundNumber == 0 && roundNumber == 1;
 	    gameStartNoticeTimer.stop();
 
@@ -476,6 +488,8 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	private void showRoundEnd(String answer, int transitionSeconds, boolean timedOut) {
+	    clearRoundCountdown();
+	    roundTransitionActive = transitionSeconds > 0;
 		gameStartNoticeTimer.stop();
 		lastRoundAnswer = answer;
 	    currentDrawerNickname = null;
@@ -509,6 +523,29 @@ public class GameRoomPanel extends JPanel {
 	        audio.playNotice();
 	    }
 	}
+	
+	void handleRoundCountdown(int roundId, int seconds) {
+	    if (roundId == currentRoundId) {
+	        showRoundCountdown(seconds);
+	    }
+	}
+	
+	void showRoundCountdown(int seconds) {
+	    if (!roundTransitionActive || seconds < 1 || seconds > 3) {
+	        return;
+	    }
+
+	    roundCountdownSeconds = seconds;
+	    roundCountdownLabel.setText(Integer.toString(seconds));
+	    roundCountdownLabel.setVisible(true);
+	}
+
+	private void clearRoundCountdown() {
+	    roundTransitionActive = false;
+	    roundCountdownSeconds = 0;
+	    roundCountdownLabel.setText("");
+	    roundCountdownLabel.setVisible(false);
+	}
 
 	private void updatePlayerRoles() {
 	    for (int row = 0; row < playerTable.getRowCount(); row++) {
@@ -527,6 +564,8 @@ public class GameRoomPanel extends JPanel {
 	
 	void showRoundCancelled(int transitionSeconds) {
 		clearScoreHighlights();
+		clearRoundCountdown();
+		roundTransitionActive = transitionSeconds > 0;
 		gameStartNoticeTimer.stop();
 	    currentDrawerNickname = null;
 	    setDrawingAllowed(false);
@@ -651,6 +690,7 @@ public class GameRoomPanel extends JPanel {
 
 	private void returnToWaiting() {
 		clearScoreHighlights();
+		clearRoundCountdown();
 		gameStartNoticeTimer.stop();
 	    currentRoundNumber = 0;
 	    currentDrawerNickname = null;
@@ -746,8 +786,7 @@ public class GameRoomPanel extends JPanel {
 				JButton previewAbortButton = new JButton("인원 부족 종료 미리보기");
 				previewAbortButton.setEnabled(false);
 
-				Timer previewTransitionTimer = new Timer(3000, null);
-				previewTransitionTimer.setRepeats(false);
+				Timer previewTransitionTimer = new Timer(1000, null);
 
 				Timer previewTimer = new Timer(1000, event -> {
 				    Timer countdown = (Timer) event.getSource();
@@ -780,6 +819,7 @@ public class GameRoomPanel extends JPanel {
 				            previewRoom.showRoundCancelled(3);
 				            previewRoom.updateScores(Map.of("그림왕", 60, "그림친구", 80, "낙서왕", 60));
 				            previewTransitionTimer.setActionCommand("retry");
+				            previewRoom.showRoundCountdown(3);
 				            previewTransitionTimer.restart();
 				            return;
 				        }
@@ -796,12 +836,24 @@ public class GameRoomPanel extends JPanel {
 				        } else {
 				        	previewRoom.showRoundEnd(answer, 3, !allCorrect);
 				            previewTransitionTimer.setActionCommand("next");
+				            previewRoom.showRoundCountdown(3);
 				            previewTransitionTimer.restart();
 				        }
 				    }
 				});
 
 				previewTransitionTimer.addActionListener(event -> {
+					if (previewRoom.roundCountdownSeconds == 0) {
+					    previewTransitionTimer.stop();
+					    return;
+					}
+
+					if (previewRoom.roundCountdownSeconds > 1) {
+					    previewRoom.showRoundCountdown(previewRoom.roundCountdownSeconds - 1);
+					    return;
+					}
+
+					previewTransitionTimer.stop();
 				    boolean retry = "retry".equals(event.getActionCommand());
 				    int nextRound = previewRoom.currentRoundNumber + (retry ? 0 : 1);
 				    int playerCount = previewRoom.playerTable.getRowCount();

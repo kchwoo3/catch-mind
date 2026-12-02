@@ -85,6 +85,11 @@ public class ClientMain {
 			gameRoom.handleRoundStart(roundId, roundNumber, parts[3], roundSeconds);
 			return;
 		}
+		
+		if ("ROUND_COUNTDOWN".equals(type)) {
+		    gameRoom.handleRoundCountdown(roundId, Integer.parseInt(parts[2]));
+		    return;
+		}
 
 		if (!gameRoom.isCurrentRound(roundId)) {
 			return;
@@ -455,7 +460,7 @@ public class ClientMain {
 									continue;
 								}
 								boolean gameRoomMessage = switch (parts[0]) {
-								case "ROUND_START", "WORD", "WORD_LENGTH", "ROUND_TIME", "CORRECT_NOTIFY", "SCORES",
+								case "ROUND_START", "WORD", "WORD_LENGTH", "ROUND_COUNTDOWN", "ROUND_TIME", "CORRECT_NOTIFY", "SCORES",
 						        "ROUND_END", "ROUND_CANCEL", "GAME_END", "DRAW_NOTIFY", "CLEAR_NOTIFY" -> true;
 								default -> false;
 								};
