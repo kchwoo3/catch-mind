@@ -12,6 +12,7 @@ import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -31,17 +32,21 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 public class GameRoomPanel extends JPanel {
-	record FinalStanding(String nickname, int score, int rank) {
-	}
+	record FinalStanding(String nickname, int score, int rank) {}
+	private record ScoreHighlight(int points, Timer timer) {}
+	private final Map<String, ScoreHighlight> scoreHighlights = new HashMap<>();
 	private final JTextArea chatHistory = new JTextArea();
 	private final JButton startGameButton = new JButton("게임 시작");
 	private final JButton leaveRoomButton = new JButton("방 나가기");
+	private final JToggleButton muteButton = new JToggleButton("소리 켜짐");
+	private GameAudio audio;
 	private Runnable leaveRoomAction;
 	private boolean leaveRoomPending;
 	private final String localNickname;
@@ -52,6 +57,9 @@ public class GameRoomPanel extends JPanel {
 	private final JProgressBar timeBar;
 	private final DrawingPanel canvasPanel;
 	private final JLabel canvasNoticeLabel = new JLabel();
+	private final JLabel roundCountdownLabel = new JLabel("", JLabel.CENTER);
+	private boolean roundTransitionActive;
+	private int roundCountdownSeconds;
 	private final Timer gameStartNoticeTimer =
 	        new Timer(1500, event -> canvasNoticeLabel.setVisible(false));
 	private final JPanel drawingTools;
@@ -61,6 +69,7 @@ public class GameRoomPanel extends JPanel {
 	private String currentDrawerNickname;
 	private int currentRoundNumber;
 	private int currentRoundId;
+	private int wordLetterCount;
 	private String lastRoundAnswer = "—";
 	private Runnable startGameAction;
 	private Function<String, CompletableFuture<Void>> chatSender = body -> {
@@ -130,7 +139,15 @@ public class GameRoomPanel extends JPanel {
 		canvasNoticeLabel.setFont(canvasNoticeLabel.getFont().deriveFont(Font.BOLD, 18f));
 		canvasNoticeLabel.setForeground(new Color(0x16366D));
 		canvasNoticeLabel.setVisible(false);
-		canvasPanel.add(canvasNoticeLabel);
+		roundCountdownLabel.setFont(roundCountdownLabel.getFont().deriveFont(Font.BOLD, 30f));
+		roundCountdownLabel.setForeground(new Color(0x16366D));
+		roundCountdownLabel.setVisible(false);
+
+		JPanel noticePanel = new JPanel(new BorderLayout(0, 6));
+		noticePanel.setOpaque(false);
+		noticePanel.add(canvasNoticeLabel, BorderLayout.CENTER);
+		noticePanel.add(roundCountdownLabel, BorderLayout.SOUTH);
+		canvasPanel.add(noticePanel);
 
 		drawingTools = canvasPanel.createToolsPanel();
 		drawingTools.setOpaque(false);
@@ -151,6 +168,27 @@ public class GameRoomPanel extends JPanel {
 		                nicknameRenderer.getTableCellRendererComponent(
 		                        table, localNickname.equals(value) ? value + " (나)" : value,
 		                        selected, focused, row, column));
+		
+		DefaultTableCellRenderer scoreRenderer = new DefaultTableCellRenderer();
+		DefaultTableCellRenderer highlightRenderer = new DefaultTableCellRenderer();
+		highlightRenderer.setBackground(new Color(0xFFF0B3));
+		highlightRenderer.setForeground(new Color(0x5A3C00));
+
+		playerTable.getColumnModel().getColumn(1).setCellRenderer(
+		        (table, value, selected, focused, row, column) -> {
+		            int modelRow = table.convertRowIndexToModel(row);
+		            String nickname = (String) table.getModel().getValueAt(modelRow, 0);
+		            ScoreHighlight highlight = scoreHighlights.get(nickname);
+
+		            if (highlight == null) {
+		                return scoreRenderer.getTableCellRendererComponent(
+		                        table, value, selected, focused, row, column);
+		            }
+
+		            String scoreText = value + " (+" + highlight.points() + ")";
+		            return highlightRenderer.getTableCellRendererComponent(
+		                    table, scoreText, selected, focused, row, column);
+		        });
 
 		if (playerTable.getRowCount() > 0) {
 		    playerTable.setValueAt("방장", 0, 2);
@@ -228,12 +266,26 @@ public class GameRoomPanel extends JPanel {
 		sidePanel.add(chatPanel, BorderLayout.CENTER);
 		leaveRoomButton.setEnabled(false);
 		leaveRoomButton.addActionListener(event -> requestLeaveRoom());
-		sidePanel.add(leaveRoomButton, BorderLayout.SOUTH);
+		muteButton.setEnabled(false);
+
+		JPanel roomButtons = new JPanel(new GridLayout(1, 2, 6, 0));
+		roomButtons.setOpaque(false);
+		roomButtons.add(muteButton);
+		roomButtons.add(leaveRoomButton);
+		sidePanel.add(roomButtons, BorderLayout.SOUTH);
 
 		add(sidePanel, BorderLayout.EAST);
 	}
 	
 	void updatePlayers(String[] nicknames) {
+		List<String> activeNicknames = Arrays.asList(nicknames);
+		scoreHighlights.entrySet().removeIf(entry -> {
+		    if (activeNicknames.contains(entry.getKey())) {
+		        return false;
+		    }
+		    entry.getValue().timer().stop();
+		    return true;
+		});
 	    Map<String, Integer> currentScores = new HashMap<>();
 
 	    for (int row = 0; row < playerTable.getRowCount(); row++) {
@@ -302,9 +354,24 @@ public class GameRoomPanel extends JPanel {
 	    updateStartButton();
 	}
 
+	void setGameAudio(GameAudio audio) {
+	    this.audio = audio;
+	    audio.bindMuteButton(muteButton);
+	}
+
 	void setWaitingForGame(boolean waitingForGame) {
+	    boolean changed = this.waitingForGame != waitingForGame;
 	    this.waitingForGame = waitingForGame;
 	    updateStartButton();
+
+	    if (changed && audio != null) {
+	        if (waitingForGame) {
+	            audio.playLobbyMusic();
+	        } else {
+	            audio.playGameMusic();
+	        }
+	        audio.playNotice();
+	    }
 	}
 	
 	void setStartGamePending(boolean startGamePending) {
@@ -383,6 +450,9 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	void startRound(int roundNumber, int totalRounds, String drawerNickname, int roundSeconds) {
+		clearScoreHighlights();
+		clearRoundCountdown();
+		wordLetterCount = 0;
 	    boolean firstRound = currentRoundNumber == 0 && roundNumber == 1;
 	    gameStartNoticeTimer.stop();
 
@@ -410,29 +480,74 @@ public class GameRoomPanel extends JPanel {
 	    return !waitingForGame;
 	}
 
-	void handleRoundEnd(String answer) {
-	    showRoundEnd(answer, currentRoundNumber == totalRounds ? 0 : 3);
+	void handleRoundEnd(String reason, String answer) {
+	    int transitionSeconds = currentRoundNumber == totalRounds ? 0 : 3;
+	    showRoundEnd(answer, transitionSeconds, "TIMEOUT".equals(reason));
 	}
 
 	void handleGameCompleted(List<FinalStanding> standings) {
 	    showGameCompleted(standings, lastRoundAnswer);
 	}
 	
-	void showRoundEnd(String answer, int transitionSeconds) {
+	private void showRoundEnd(String answer, int transitionSeconds, boolean timedOut) {
+	    clearRoundCountdown();
+	    roundTransitionActive = transitionSeconds > 0;
+	    wordLetterCount = 0;
 		gameStartNoticeTimer.stop();
 		lastRoundAnswer = answer;
 	    currentDrawerNickname = null;
 	    setDrawingAllowed(false);
 	    updatePlayerRoles();
 	    wordLabel.setText("정답 " + answer);
-	    timeLabel.setText("라운드 종료");
+	    timeLabel.setText(timedOut ? "시간 초과" : "라운드 종료");
 
-	    String notice = transitionSeconds > 0
-	            ? "라운드가 종료됐습니다. " + transitionSeconds + "초 후 다음 라운드가 시작됩니다."
-	            : "라운드가 종료됐습니다.";
+	    String notice = "라운드가 종료됐습니다.";
+
+	    if (timedOut) {
+	        notice = "시간이 초과됐습니다. 정답은 " + answer + "입니다.";
+	        appendSystemMessage(notice);
+
+	        if (transitionSeconds > 0) {
+	            String escapedNotice = notice.replace("&", "&amp;")
+	                    .replace("<", "&lt;")
+	                    .replace(">", "&gt;");
+
+	            notice = "<html><center>" + escapedNotice + "<br>"
+	                    + transitionSeconds + "초 후 다음 라운드가 시작됩니다."
+	                    + "</center></html>";
+	        }
+	    } else if (transitionSeconds > 0) {
+	        notice += " " + transitionSeconds + "초 후 다음 라운드가 시작됩니다.";
+	    }
 
 	    canvasNoticeLabel.setText(notice);
 	    canvasNoticeLabel.setVisible(true);
+	    if (timedOut && transitionSeconds > 0 && audio != null) {
+	        audio.playNotice();
+	    }
+	}
+	
+	void handleRoundCountdown(int roundId, int seconds) {
+	    if (roundId == currentRoundId) {
+	        showRoundCountdown(seconds);
+	    }
+	}
+	
+	void showRoundCountdown(int seconds) {
+	    if (!roundTransitionActive || seconds < 1 || seconds > 3) {
+	        return;
+	    }
+
+	    roundCountdownSeconds = seconds;
+	    roundCountdownLabel.setText(Integer.toString(seconds));
+	    roundCountdownLabel.setVisible(true);
+	}
+
+	private void clearRoundCountdown() {
+	    roundTransitionActive = false;
+	    roundCountdownSeconds = 0;
+	    roundCountdownLabel.setText("");
+	    roundCountdownLabel.setVisible(false);
 	}
 
 	private void updatePlayerRoles() {
@@ -451,6 +566,10 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	void showRoundCancelled(int transitionSeconds) {
+		clearScoreHighlights();
+		clearRoundCountdown();
+		roundTransitionActive = transitionSeconds > 0;
+		wordLetterCount = 0;
 		gameStartNoticeTimer.stop();
 	    currentDrawerNickname = null;
 	    setDrawingAllowed(false);
@@ -462,6 +581,9 @@ public class GameRoomPanel extends JPanel {
 	    canvasNoticeLabel.setText("출제자가 퇴장했습니다. " + transitionSeconds
 	            + "초 후 다음 출제자로 넘어갑니다.");
 	    canvasNoticeLabel.setVisible(true);
+	    if (audio != null) {
+	        audio.playNotice();
+	    }
 	}
 	
 	void showWord(String word) {
@@ -471,9 +593,20 @@ public class GameRoomPanel extends JPanel {
 	}
 
 	void showWordLength(int letterCount) {
-	    if (currentDrawerNickname != null && !localNickname.equals(currentDrawerNickname)) {
-	        wordLabel.setText("제시어 " + letterCount + "글자");
+	    if (currentDrawerNickname != null && !localNickname.equals(currentDrawerNickname)
+	            && letterCount > 0) {
+	        wordLetterCount = letterCount;
+	        wordLabel.setText("제시어 " + wordLetterCount + "글자");
 	    }
+	}
+
+	void showWordHint(String hint) {
+	    if (currentDrawerNickname == null || localNickname.equals(currentDrawerNickname)
+	            || wordLetterCount <= 0 || hint == null || hint.isBlank()) {
+	        return;
+	    }
+
+	    wordLabel.setText("초성: " + hint);
 	}
 	
 	void updateRemainingTime(int remainingSeconds) {
@@ -482,8 +615,40 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	void showCorrectAnswer(String nickname, int rank, int earnedPoints) {
+		if (audio != null) {
+		    audio.playCorrect();
+		}
 	    appendSystemMessage(nickname + "님이 " + rank + "번째로 정답을 맞혔습니다. (+"
 	            + earnedPoints + "점)");
+
+	    ScoreHighlight previous = scoreHighlights.remove(nickname);
+	    if (previous != null) {
+	        previous.timer().stop();
+	    }
+
+	    Timer timer = new Timer(1500, event -> {
+	        scoreHighlights.remove(nickname);
+	        playerTable.repaint();
+	    });
+	    timer.setRepeats(false);
+
+	    scoreHighlights.put(nickname, new ScoreHighlight(earnedPoints, timer));
+	    timer.start();
+	    playerTable.repaint();
+	}
+
+	private void clearScoreHighlights() {
+	    for (ScoreHighlight highlight : scoreHighlights.values()) {
+	        highlight.timer().stop();
+	    }
+	    scoreHighlights.clear();
+	    playerTable.repaint();
+	}
+
+	@Override
+	public void removeNotify() {
+	    clearScoreHighlights();
+	    super.removeNotify();
 	}
 
 	void updateScores(Map<String, Integer> scores) {
@@ -539,6 +704,9 @@ public class GameRoomPanel extends JPanel {
 	}
 
 	private void returnToWaiting() {
+		clearScoreHighlights();
+		clearRoundCountdown();
+		wordLetterCount = 0;
 		gameStartNoticeTimer.stop();
 	    currentRoundNumber = 0;
 	    currentDrawerNickname = null;
@@ -620,7 +788,9 @@ public class GameRoomPanel extends JPanel {
 				String previewNickname = selectedRole == 0 ? "그림왕" : "그림친구";
 				GameRoomPanel previewRoom =
 				        new GameRoomPanel("1", "라운드 —", 0, samplePlayers, sampleChat, previewNickname);
-
+				GameAudio previewAudio = new GameAudio();
+				previewRoom.setGameAudio(previewAudio);
+				previewAudio.playLobbyMusic();
 				previewRoom.setDrawingAllowed(false);
 				
 				int totalRounds = 12;
@@ -629,17 +799,22 @@ public class GameRoomPanel extends JPanel {
 				        "해바라기", "소방차", "아이스크림", "자전거", "비행기", "강아지", "무지개",
 				        "눈사람", "우산", "카메라", "냉장고", "붕어빵", "시계");
 
+				String hintPreviewWord = "사과";
+				
 				JButton previewAbortButton = new JButton("인원 부족 종료 미리보기");
 				previewAbortButton.setEnabled(false);
 
-				Timer previewTransitionTimer = new Timer(3000, null);
-				previewTransitionTimer.setRepeats(false);
+				Timer previewTransitionTimer = new Timer(1000, null);
 
 				Timer previewTimer = new Timer(1000, event -> {
 				    Timer countdown = (Timer) event.getSource();
 				    int roundNumber = previewRoom.currentRoundNumber;
 				    int remainingSeconds = previewRoom.timeBar.getValue() - 1;
 				    previewRoom.updateRemainingTime(remainingSeconds);
+				    
+				    if (remainingSeconds == 40 && hintPreviewWord.equals(event.getActionCommand())) {
+				        previewRoom.showWordHint("ㅅㄱ");
+				    }
 
 				    boolean allCorrect = roundNumber == 1 && remainingSeconds == 131;
 
@@ -666,6 +841,7 @@ public class GameRoomPanel extends JPanel {
 				            previewRoom.showRoundCancelled(3);
 				            previewRoom.updateScores(Map.of("그림왕", 60, "그림친구", 80, "낙서왕", 60));
 				            previewTransitionTimer.setActionCommand("retry");
+				            previewRoom.showRoundCountdown(3);
 				            previewTransitionTimer.restart();
 				            return;
 				        }
@@ -677,17 +853,29 @@ public class GameRoomPanel extends JPanel {
 
 				        if (roundNumber == totalRounds) {
 				            previewAbortButton.setEnabled(false);
-				            previewRoom.showRoundEnd(answer, 0);
+				            previewRoom.showRoundEnd(answer, 0, !allCorrect);
 				            previewRoom.showGameCompleted(previewRoom.buildPreviewStandings(), answer);
 				        } else {
-				            previewRoom.showRoundEnd(answer, 3);
+				        	previewRoom.showRoundEnd(answer, 3, !allCorrect);
 				            previewTransitionTimer.setActionCommand("next");
+				            previewRoom.showRoundCountdown(3);
 				            previewTransitionTimer.restart();
 				        }
 				    }
 				});
 
 				previewTransitionTimer.addActionListener(event -> {
+					if (previewRoom.roundCountdownSeconds == 0) {
+					    previewTransitionTimer.stop();
+					    return;
+					}
+
+					if (previewRoom.roundCountdownSeconds > 1) {
+					    previewRoom.showRoundCountdown(previewRoom.roundCountdownSeconds - 1);
+					    return;
+					}
+
+					previewTransitionTimer.stop();
 				    boolean retry = "retry".equals(event.getActionCommand());
 				    int nextRound = previewRoom.currentRoundNumber + (retry ? 0 : 1);
 				    int playerCount = previewRoom.playerTable.getRowCount();
@@ -714,6 +902,7 @@ public class GameRoomPanel extends JPanel {
 				frame.addWindowListener(new WindowAdapter() {
 				    @Override
 				    public void windowClosed(WindowEvent event) {
+				    	previewAudio.close();
 				        previewTimer.stop();
 				        previewTransitionTimer.stop();
 				    }
@@ -749,7 +938,7 @@ public class GameRoomPanel extends JPanel {
 			    }
 
 			    previewRoom.startRound(12, 12, "그림왕", 140);
-			    previewRoom.showRoundEnd("아이스크림", 0);
+			    previewRoom.showRoundEnd("아이스크림", 0, false);
 			    previewRoom.showGameCompleted(List.of(
 			            new FinalStanding("그림왕", 720, 1),
 			            new FinalStanding("스케치왕", 720, 1),
@@ -769,9 +958,29 @@ public class GameRoomPanel extends JPanel {
 			    previewRoom.showGameAbortedForTooFewPlayers();
 			});
 
+			JButton previewHintButton = new JButton("초성 힌트 미리보기");
+			previewHintButton.addActionListener(event -> {
+			    previewTimer.stop();
+			    previewTransitionTimer.stop();
+			    previewAbortButton.setEnabled(true);
+
+			    String hintDrawer = "그림왕";
+			    previewRoom.startRound(3, totalRounds, hintDrawer, 45);
+
+			    if (previewNickname.equals(hintDrawer)) {
+			        previewRoom.showWord(hintPreviewWord);
+			    } else {
+			        previewRoom.showWordLength(hintPreviewWord.length());
+			    }
+
+			    previewTimer.setActionCommand(hintPreviewWord);
+			    previewTimer.restart();
+			});
+			
 			JPanel previewControls = new JPanel();
 			previewControls.add(previewFinishButton);
 			previewControls.add(previewAbortButton);
+			previewControls.add(previewHintButton);
 
 			JPanel previewContent = new JPanel(new BorderLayout());
 			previewContent.add(previewRoom, BorderLayout.CENTER);

@@ -85,6 +85,11 @@ public class ClientMain {
 			gameRoom.handleRoundStart(roundId, roundNumber, parts[3], roundSeconds);
 			return;
 		}
+		
+		if ("ROUND_COUNTDOWN".equals(type)) {
+		    gameRoom.handleRoundCountdown(roundId, Integer.parseInt(parts[2]));
+		    return;
+		}
 
 		if (!gameRoom.isCurrentRound(roundId)) {
 			return;
@@ -93,6 +98,7 @@ public class ClientMain {
 		switch (type) {
 		case "WORD" -> gameRoom.showWord(parts[2]);
 		case "WORD_LENGTH" -> gameRoom.showWordLength(Integer.parseInt(parts[2]));
+		case "ROUND_HINT" -> gameRoom.showWordHint(parts[2]);
 		case "ROUND_TIME" -> gameRoom.updateRemainingTime(Integer.parseInt(parts[2]));
 		case "DRAW_NOTIFY" -> handleDrawingSegment(gameRoom, parts);
 		case "CLEAR_NOTIFY" -> gameRoom.showDrawingCleared();
@@ -100,7 +106,7 @@ public class ClientMain {
 			gameRoom.showCorrectAnswer(parts[2], Integer.parseInt(parts[3]), Integer.parseInt(parts[4]));
 		case "ROUND_END" -> {
 			if ("ALL_CORRECT".equals(parts[2]) || "TIMEOUT".equals(parts[2])) {
-				gameRoom.handleRoundEnd(parts[3]);
+				gameRoom.handleRoundEnd(parts[2], parts[3]);
 			}
 		}
 		case "ROUND_CANCEL" -> {
@@ -169,6 +175,13 @@ public class ClientMain {
 	public static void main(String[] args) {
 		SwingUtilities.invokeLater(() -> {
 			JFrame frame = new JFrame("낙서한판 로그인");
+			GameAudio audio = new GameAudio();
+			frame.addWindowListener(new WindowAdapter() {
+			    @Override
+			    public void windowClosing(WindowEvent event) {
+			        audio.close();
+			    }
+			});
 			frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 			frame.setSize(760, 420);
 			frame.setLocationRelativeTo(null);
@@ -339,6 +352,7 @@ public class ClientMain {
 
 								JPanel lobbyButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
 								lobbyButtons.setOpaque(false);
+								lobbyButtons.add(audio.createMuteButton());
 								lobbyButtons.add(refreshButton);
 								lobbyButtons.add(createRoomButton);
 								lobbyButtons.add(quickJoinButton);
@@ -447,7 +461,7 @@ public class ClientMain {
 									continue;
 								}
 								boolean gameRoomMessage = switch (parts[0]) {
-								case "ROUND_START", "WORD", "WORD_LENGTH", "ROUND_TIME", "CORRECT_NOTIFY", "SCORES",
+								case "ROUND_START", "WORD", "WORD_LENGTH", "ROUND_COUNTDOWN", "ROUND_HINT", "ROUND_TIME", "CORRECT_NOTIFY", "SCORES",
 						        "ROUND_END", "ROUND_CANCEL", "GAME_END", "DRAW_NOTIFY", "CLEAR_NOTIFY" -> true;
 								default -> false;
 								};
@@ -481,6 +495,7 @@ public class ClientMain {
 								    SwingUtilities.invokeLater(() -> {
 								        if (frame.getContentPane() instanceof GameRoomPanel gameRoom
 								                && gameRoom.isLeaveRoomPending()) {
+								        	audio.playLobbyMusic();
 								            frame.setContentPane(lobbyPanel);
 								            frame.setTitle("낙서한판 대기실 - " + nickname);
 								            frame.revalidate();
@@ -495,6 +510,7 @@ public class ClientMain {
 
 									SwingUtilities.invokeLater(() -> {
 										GameRoomPanel gameRoom = new GameRoomPanel(roomId, nickname);
+										gameRoom.setGameAudio(audio);
 
 										Function<String, CompletableFuture<Void>> sendRoomCommand = command -> {
 											try {
@@ -608,7 +624,11 @@ public class ClientMain {
 			formCard.setOpaque(false);
 			formCard.add(title, BorderLayout.NORTH);
 			formCard.add(panel, BorderLayout.CENTER);
-			formCard.add(connectButton, BorderLayout.SOUTH);
+			JPanel loginButtons = new JPanel(new GridLayout(1, 2, 8, 0));
+			loginButtons.setOpaque(false);
+			loginButtons.add(connectButton);
+			loginButtons.add(audio.createMuteButton());
+			formCard.add(loginButtons, BorderLayout.SOUTH);
 
 			JPanel formSide = new JPanel(new GridBagLayout());
 			formSide.setBackground(new Color(0xDDF3FF));
@@ -622,6 +642,7 @@ public class ClientMain {
 			frame.setContentPane(loginScreen);
 
 			frame.setVisible(true);
+			audio.playLobbyMusic();
 		});
 	}
 }

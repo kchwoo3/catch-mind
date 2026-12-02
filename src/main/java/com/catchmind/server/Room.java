@@ -16,7 +16,8 @@ public class Room {
     public static final int MIN_PLAYERS_TO_START = 3;
     public static final int TOTAL_ROUNDS = 12;
     public static final int ROUND_DURATION_SECONDS = 140;
-    public static final int ROUND_TRANSITION_DELAY_MS = 3000;
+    public static final int HINT_TRIGGER_SECONDS = 40;
+    public static final int ROUND_TRANSITION_SECONDS = 3;
     public static final int ROUND_CANCEL_DELAY_SECONDS = 3;
 
     private record PlayerScore(String nickname, int score) {}
@@ -116,7 +117,7 @@ public class Room {
         }
     }
 
- // RoomManager에서 PLAYERS 및 퇴장/방장 변경 공지 전송 직후 호출하여 규약 순서를 보장
+    // RoomManager에서 PLAYERS 및 퇴장/방장 변경 공지 전송 직후 호출하여 규약 순서를 보장
     public synchronized void onPlayerLeftPostNotify() {
         if (playing && players.size() < MIN_PLAYERS_TO_START) {
             pendingDrawerLeft = false;
@@ -130,7 +131,7 @@ public class Room {
             return;
         }
 
-        // 일반 퇴장 시 현재 점수표 전송 추가
+        // 일반 퇴장 시 현재 점수표 전송
         broadcast(buildScoresMessage());
 
         if (playing && roundActive && areAllRemainingGuessersCorrect()) {
@@ -174,7 +175,6 @@ public class Room {
 
         broadcast("GAME_STARTED|" + TOTAL_ROUNDS);
         broadcast(buildScoresMessage());
-
         startNextRound();
         return null;
     }
@@ -194,7 +194,6 @@ public class Room {
 
     private synchronized void prepareAndBeginRound(int roundId, int roundNumber) {
         cancelTimer();
-
         if (players.size() < MIN_PLAYERS_TO_START) {
             cancelGameDueToLackOfPlayers();
             return;
@@ -265,6 +264,10 @@ public class Room {
         remainingSeconds--;
         if (remainingSeconds > 0) {
             broadcast("ROUND_TIME|" + roundId + "|" + remainingSeconds);
+            if (remainingSeconds == HINT_TRIGGER_SECONDS && currentWord != null) {
+                String initials = WordBank.extractInitials(currentWord);
+                broadcastExcept(currentDrawer, "ROUND_HINT|" + roundId + "|" + initials);
+            }
         } else {
             broadcast("ROUND_TIME|" + roundId + "|0");
             finishRound("TIMEOUT");
@@ -282,15 +285,14 @@ public class Room {
         }
 
         String nick = sender.getNickname();
-
         if (sender.equals(currentDrawer) || correctNicknames.contains(nick)) {
             return true;
         }
 
         correctNicknames.add(nick);
         correctOrder.add(nick);
-        int rank = correctOrder.size();
 
+        int rank = correctOrder.size();
         int guesserPoints = switch (rank) {
             case 1 -> 100;
             case 2 -> 80;
@@ -334,6 +336,7 @@ public class Room {
 
         int finishedRoundId = currentRoundId;
         int finishedRoundNum = currentRound;
+
         broadcast("ROUND_END|" + finishedRoundId + "|" + reason + "|" + currentWord);
 
         if (finishedRoundNum >= TOTAL_ROUNDS) {
@@ -346,16 +349,26 @@ public class Room {
     private void scheduleNextRound(int finishedRoundId) {
         cancelTimer();
         gameTimer = new Timer(true);
-        gameTimer.schedule(new TimerTask() {
+        gameTimer.scheduleAtFixedRate(new TimerTask() {
+            private int countdown = ROUND_TRANSITION_SECONDS;
+
             @Override
             public void run() {
                 synchronized (Room.this) {
-                    if (playing && currentRoundId == finishedRoundId && players.size() >= MIN_PLAYERS_TO_START) {
+                    if (!playing || currentRoundId != finishedRoundId || players.size() < MIN_PLAYERS_TO_START) {
+                        this.cancel();
+                        return;
+                    }
+                    if (countdown > 0) {
+                        broadcast("ROUND_COUNTDOWN|" + finishedRoundId + "|" + countdown);
+                        countdown--;
+                    } else {
+                        cancelTimer();
                         startNextRound();
                     }
                 }
             }
-        }, ROUND_TRANSITION_DELAY_MS);
+        }, 0L, 1000L);
     }
 
     private synchronized void handleDrawerLeft() {
@@ -379,16 +392,26 @@ public class Room {
         broadcast(buildScoresMessage());
 
         gameTimer = new Timer(true);
-        gameTimer.schedule(new TimerTask() {
+        gameTimer.scheduleAtFixedRate(new TimerTask() {
+            private int countdown = ROUND_CANCEL_DELAY_SECONDS;
+
             @Override
             public void run() {
                 synchronized (Room.this) {
-                    if (playing && currentRoundId == canceledRoundId && players.size() >= MIN_PLAYERS_TO_START) {
+                    if (!playing || currentRoundId != canceledRoundId || players.size() < MIN_PLAYERS_TO_START) {
+                        this.cancel();
+                        return;
+                    }
+                    if (countdown > 0) {
+                        broadcast("ROUND_COUNTDOWN|" + canceledRoundId + "|" + countdown);
+                        countdown--;
+                    } else {
+                        cancelTimer();
                         prepareAndBeginRound(restartRoundId, sameRoundNumber);
                     }
                 }
             }
-        }, ROUND_CANCEL_DELAY_SECONDS * 1000L);
+        }, 0L, 1000L);
     }
 
     private synchronized void cancelGameDueToLackOfPlayers() {
@@ -454,6 +477,14 @@ public class Room {
     public void broadcast(String message) {
         for (ClientHandler player : players) {
             player.sendMessage(message);
+        }
+    }
+
+    public void broadcastExcept(ClientHandler excluded, String message) {
+        for (ClientHandler player : players) {
+            if (!player.equals(excluded)) {
+                player.sendMessage(message);
+            }
         }
     }
 
