@@ -69,6 +69,7 @@ public class GameRoomPanel extends JPanel {
 	private String currentDrawerNickname;
 	private int currentRoundNumber;
 	private int currentRoundId;
+	private int wordLetterCount;
 	private String lastRoundAnswer = "—";
 	private Runnable startGameAction;
 	private Function<String, CompletableFuture<Void>> chatSender = body -> {
@@ -451,6 +452,7 @@ public class GameRoomPanel extends JPanel {
 	void startRound(int roundNumber, int totalRounds, String drawerNickname, int roundSeconds) {
 		clearScoreHighlights();
 		clearRoundCountdown();
+		wordLetterCount = 0;
 	    boolean firstRound = currentRoundNumber == 0 && roundNumber == 1;
 	    gameStartNoticeTimer.stop();
 
@@ -490,6 +492,7 @@ public class GameRoomPanel extends JPanel {
 	private void showRoundEnd(String answer, int transitionSeconds, boolean timedOut) {
 	    clearRoundCountdown();
 	    roundTransitionActive = transitionSeconds > 0;
+	    wordLetterCount = 0;
 		gameStartNoticeTimer.stop();
 		lastRoundAnswer = answer;
 	    currentDrawerNickname = null;
@@ -566,6 +569,7 @@ public class GameRoomPanel extends JPanel {
 		clearScoreHighlights();
 		clearRoundCountdown();
 		roundTransitionActive = transitionSeconds > 0;
+		wordLetterCount = 0;
 		gameStartNoticeTimer.stop();
 	    currentDrawerNickname = null;
 	    setDrawingAllowed(false);
@@ -589,9 +593,20 @@ public class GameRoomPanel extends JPanel {
 	}
 
 	void showWordLength(int letterCount) {
-	    if (currentDrawerNickname != null && !localNickname.equals(currentDrawerNickname)) {
-	        wordLabel.setText("제시어 " + letterCount + "글자");
+	    if (currentDrawerNickname != null && !localNickname.equals(currentDrawerNickname)
+	            && letterCount > 0) {
+	        wordLetterCount = letterCount;
+	        wordLabel.setText("제시어 " + wordLetterCount + "글자");
 	    }
+	}
+
+	void showWordHint(String hint) {
+	    if (currentDrawerNickname == null || localNickname.equals(currentDrawerNickname)
+	            || wordLetterCount <= 0 || hint == null || hint.isBlank()) {
+	        return;
+	    }
+
+	    wordLabel.setText("제시어 " + wordLetterCount + "글자 · 초성 " + hint);
 	}
 	
 	void updateRemainingTime(int remainingSeconds) {
@@ -691,6 +706,7 @@ public class GameRoomPanel extends JPanel {
 	private void returnToWaiting() {
 		clearScoreHighlights();
 		clearRoundCountdown();
+		wordLetterCount = 0;
 		gameStartNoticeTimer.stop();
 	    currentRoundNumber = 0;
 	    currentDrawerNickname = null;
@@ -783,6 +799,8 @@ public class GameRoomPanel extends JPanel {
 				        "해바라기", "소방차", "아이스크림", "자전거", "비행기", "강아지", "무지개",
 				        "눈사람", "우산", "카메라", "냉장고", "붕어빵", "시계");
 
+				String hintPreviewWord = "사과";
+				
 				JButton previewAbortButton = new JButton("인원 부족 종료 미리보기");
 				previewAbortButton.setEnabled(false);
 
@@ -793,6 +811,10 @@ public class GameRoomPanel extends JPanel {
 				    int roundNumber = previewRoom.currentRoundNumber;
 				    int remainingSeconds = previewRoom.timeBar.getValue() - 1;
 				    previewRoom.updateRemainingTime(remainingSeconds);
+				    
+				    if (remainingSeconds == 40 && hintPreviewWord.equals(event.getActionCommand())) {
+				        previewRoom.showWordHint("ㅅㄱ");
+				    }
 
 				    boolean allCorrect = roundNumber == 1 && remainingSeconds == 131;
 
@@ -936,9 +958,29 @@ public class GameRoomPanel extends JPanel {
 			    previewRoom.showGameAbortedForTooFewPlayers();
 			});
 
+			JButton previewHintButton = new JButton("초성 힌트 미리보기");
+			previewHintButton.addActionListener(event -> {
+			    previewTimer.stop();
+			    previewTransitionTimer.stop();
+			    previewAbortButton.setEnabled(true);
+
+			    String hintDrawer = "그림왕";
+			    previewRoom.startRound(3, totalRounds, hintDrawer, 45);
+
+			    if (previewNickname.equals(hintDrawer)) {
+			        previewRoom.showWord(hintPreviewWord);
+			    } else {
+			        previewRoom.showWordLength(hintPreviewWord.length());
+			    }
+
+			    previewTimer.setActionCommand(hintPreviewWord);
+			    previewTimer.restart();
+			});
+			
 			JPanel previewControls = new JPanel();
 			previewControls.add(previewFinishButton);
 			previewControls.add(previewAbortButton);
+			previewControls.add(previewHintButton);
 
 			JPanel previewContent = new JPanel(new BorderLayout());
 			previewContent.add(previewRoom, BorderLayout.CENTER);
