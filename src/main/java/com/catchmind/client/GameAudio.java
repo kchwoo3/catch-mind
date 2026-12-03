@@ -1,5 +1,6 @@
 package com.catchmind.client;
 
+import java.awt.Image;
 import java.awt.event.HierarchyEvent;
 import java.io.IOException;
 import java.net.URL;
@@ -12,9 +13,12 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
+import javax.swing.ImageIcon;
 import javax.swing.JToggleButton;
 
 final class GameAudio implements AutoCloseable {
+	private static final ImageIcon SOUND_ON_ICON = loadSoundIcon("sound-on.png");
+	private static final ImageIcon SOUND_OFF_ICON = loadSoundIcon("sound-off.png");
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "game-audio");
         thread.setDaemon(true);
@@ -54,8 +58,23 @@ final class GameAudio implements AutoCloseable {
 
     private void updateMuteButton(JToggleButton button) {
         boolean muted = isMuted();
+        String label = muted ? "소리 꺼짐" : "소리 켜짐";
+        ImageIcon icon = muted ? SOUND_OFF_ICON : SOUND_ON_ICON;
+
         button.setSelected(muted);
-        button.setText(muted ? "소리 꺼짐" : "소리 켜짐");
+        button.setIcon(icon);
+        button.setText(icon == null ? label : null);
+        button.setToolTipText(label);
+        button.getAccessibleContext().setAccessibleName(label);
+    }
+
+    private static ImageIcon loadSoundIcon(String name) {
+        URL url = GameAudio.class.getResource("/images/" + name);
+        if (url == null) {
+            return null;
+        }
+        Image image = new ImageIcon(url).getImage();
+        return new ImageIcon(image.getScaledInstance(34, 34, Image.SCALE_SMOOTH));
     }
 
     void setMuted(boolean muted) {
