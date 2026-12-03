@@ -2,15 +2,17 @@ package com.catchmind.client;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
+import java.awt.Image;
 import java.awt.Point;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -20,8 +22,12 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.awt.Component;
+import java.awt.GridLayout;
+import javax.swing.plaf.basic.BasicButtonUI;
 
 import javax.swing.BorderFactory;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -35,6 +41,7 @@ import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
@@ -82,7 +89,7 @@ public class GameRoomPanel extends JPanel {
 	}
 
 	public GameRoomPanel(String roomId, String localNickname) {
-	    this(roomId, "라운드 —", 0, new Object[0][0], "", localNickname);
+	    this(roomId, "—", 0, new Object[0][0], "", localNickname);
 	    setDrawingAllowed(false);
 	}
 
@@ -91,47 +98,53 @@ public class GameRoomPanel extends JPanel {
 	    super(new BorderLayout(14, 14));
 	    gameStartNoticeTimer.setRepeats(false);
 	    this.localNickname = localNickname;
-		setBackground(new Color(0xDDF3FF));
+	    setBackground(new Color(0xE7F5FF));
 		setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
-		JPanel statusPanel = new JPanel(new GridLayout(1, 4, 12, 0));
-		statusPanel.setBackground(new Color(0xBFE7FF));
-		statusPanel.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
-
-		JLabel roomLabel = new JLabel("방 번호 " + roomId, JLabel.CENTER);
-		roundLabel = new JLabel(roundText, JLabel.CENTER);
-		wordLabel = new JLabel("제시어 —", JLabel.CENTER);
-
-		for (JLabel label : new JLabel[] { roomLabel, roundLabel, wordLabel }) {
-		    label.setFont(label.getFont().deriveFont(Font.BOLD, 16f));
-		    label.setForeground(new Color(0x16366D));
-		    canvasNoticeLabel.setOpaque(true);
-		    canvasNoticeLabel.setBackground(Color.WHITE);
-		    canvasNoticeLabel.setBorder(BorderFactory.createCompoundBorder(
-		            BorderFactory.createLineBorder(new Color(0xBFE7FF)),
-		            BorderFactory.createEmptyBorder(12, 18, 12, 18)));
-		    statusPanel.add(label);
-		}
-
-		String timeText = remainingSeconds == 0
-		        ? "남은 시간 —"
-		        : "남은 시간 " + remainingSeconds + "초";
-
-		timeLabel = new JLabel(timeText, JLabel.CENTER);
-		timeLabel.setFont(timeLabel.getFont().deriveFont(Font.BOLD, 14f));
-		timeLabel.setForeground(new Color(0x16366D));
+		JLabel roomValue = new JLabel(roomId);
+		roundLabel = new JLabel(roundText);
+		wordLabel = new JLabel("—");
+		timeLabel = new JLabel(remainingSeconds == 0 ? "—" : remainingSeconds + "초");
 
 		timeBar = new JProgressBar();
+		timeBar.setUI(new BasicProgressBarUI());
+		timeBar.setBorderPainted(false);
+		timeBar.setPreferredSize(new Dimension(0, 5));
+		timeBar.setBackground(new Color(0xE1EDF8));
+		timeBar.setForeground(new Color(0x2A84CF));
 		timeBar.setValue(remainingSeconds);
 
-		JPanel timerPanel = new JPanel(new BorderLayout(0, 4));
-		timerPanel.setOpaque(false);
-		timerPanel.add(timeLabel, BorderLayout.NORTH);
-		timerPanel.add(timeBar, BorderLayout.CENTER);
+		JPanel timerCell = createStatusCell("남은 시간", timeLabel, 132);
+		timerCell.add(timeBar, BorderLayout.SOUTH);
 
-		statusPanel.add(timerPanel);
+		JPanel statusPanel = new JPanel(new GridBagLayout());
+		statusPanel.setBackground(Color.WHITE);
+		statusPanel.setBorder(BorderFactory.createCompoundBorder(
+		        BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
+		        BorderFactory.createEmptyBorder(5, 8, 5, 8)));
 
-		add(statusPanel, BorderLayout.NORTH);
+		GridBagConstraints cell = new GridBagConstraints();
+		cell.gridy = 0;
+		cell.fill = GridBagConstraints.BOTH;
+		cell.weightx = 1.0;
+		statusPanel.add(createStatusCell("방 번호", roomValue, 76), cell);
+		statusPanel.add(createStatusCell("라운드", roundLabel, 105), cell);
+		cell.weightx = 2.4;
+		statusPanel.add(createStatusCell("제시어", wordLabel, 182), cell);
+		cell.weightx = 1.6;
+		statusPanel.add(timerCell, cell);
+
+		JPanel top = new JPanel(new BorderLayout(0, 8));
+		top.setOpaque(false);
+		top.add(createGameHeader(), BorderLayout.NORTH);
+		top.add(statusPanel, BorderLayout.CENTER);
+		add(top, BorderLayout.NORTH);
+
+		canvasNoticeLabel.setOpaque(true);
+		canvasNoticeLabel.setBackground(Color.WHITE);
+		canvasNoticeLabel.setBorder(BorderFactory.createCompoundBorder(
+		        BorderFactory.createLineBorder(new Color(0xBFE7FF)),
+		        BorderFactory.createEmptyBorder(12, 18, 12, 18)));
 
 		canvasPanel = new DrawingPanel();
 		canvasPanel.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
@@ -150,7 +163,6 @@ public class GameRoomPanel extends JPanel {
 		canvasPanel.add(noticePanel);
 
 		drawingTools = canvasPanel.createToolsPanel();
-		drawingTools.setOpaque(false);
 
 		JPanel drawingArea = new JPanel(new BorderLayout());
 		drawingArea.setOpaque(false);
@@ -161,50 +173,40 @@ public class GameRoomPanel extends JPanel {
 
 		String[] columns = { "닉네임", "점수", "역할" };
 		playerTable = new JTable(new DefaultTableModel(players, columns));
-		
-		DefaultTableCellRenderer nicknameRenderer = new DefaultTableCellRenderer();
-		playerTable.getColumnModel().getColumn(0).setCellRenderer(
-		        (table, value, selected, focused, row, column) ->
-		                nicknameRenderer.getTableCellRendererComponent(
-		                        table, localNickname.equals(value) ? value + " (나)" : value,
-		                        selected, focused, row, column));
-		
-		DefaultTableCellRenderer scoreRenderer = new DefaultTableCellRenderer();
-		DefaultTableCellRenderer highlightRenderer = new DefaultTableCellRenderer();
-		highlightRenderer.setBackground(new Color(0xFFF0B3));
-		highlightRenderer.setForeground(new Color(0x5A3C00));
-
-		playerTable.getColumnModel().getColumn(1).setCellRenderer(
-		        (table, value, selected, focused, row, column) -> {
-		            int modelRow = table.convertRowIndexToModel(row);
-		            String nickname = (String) table.getModel().getValueAt(modelRow, 0);
-		            ScoreHighlight highlight = scoreHighlights.get(nickname);
-
-		            if (highlight == null) {
-		                return scoreRenderer.getTableCellRendererComponent(
-		                        table, value, selected, focused, row, column);
-		            }
-
-		            String scoreText = value + " (+" + highlight.points() + ")";
-		            return highlightRenderer.getTableCellRendererComponent(
-		                    table, scoreText, selected, focused, row, column);
-		        });
+		stylePlayerTable();
 
 		if (playerTable.getRowCount() > 0) {
 		    playerTable.setValueAt("방장", 0, 2);
 		}
-		playerTable.setDefaultEditor(Object.class, null);
-		playerTable.setRowHeight(24);
-		playerTable.setFillsViewportHeight(true);
 
-		JPanel playersPanel = new JPanel(new BorderLayout());
-		playersPanel.setBackground(Color.WHITE);
-		playersPanel.setBorder(BorderFactory.createTitledBorder("참가자 목록"));
-		playersPanel.add(new JScrollPane(playerTable), BorderLayout.CENTER);
+		JLabel playersTitle = new JLabel("참가자 목록");
+		playersTitle.setFont(playersTitle.getFont().deriveFont(Font.BOLD, 16f));
+		playersTitle.setForeground(new Color(0x163959));
+
+		JScrollPane playerScroll = new JScrollPane(playerTable);
+		playerScroll.setBorder(BorderFactory.createEmptyBorder());
+		playerScroll.getViewport().setBackground(Color.WHITE);
+		playerScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+
+		styleRoomButton(startGameButton, true);
+		styleRoomButton(leaveRoomButton, false);
 		startGameButton.addActionListener(event -> startGameAction.run());
-		playersPanel.add(startGameButton, BorderLayout.SOUTH);
 		updateStartButton();
-		playersPanel.setPreferredSize(new Dimension(260, 160));
+
+		JPanel playerActions = new JPanel(new GridLayout(1, 2, 8, 0));
+		playerActions.setOpaque(false);
+		playerActions.add(startGameButton);
+		playerActions.add(leaveRoomButton);
+
+		JPanel playersPanel = new JPanel(new BorderLayout(0, 5));
+		playersPanel.setBackground(Color.WHITE);
+		playersPanel.setBorder(BorderFactory.createCompoundBorder(
+		        BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
+		        BorderFactory.createEmptyBorder(6, 9, 6, 9)));
+		playersPanel.add(playersTitle, BorderLayout.NORTH);
+		playersPanel.add(playerScroll, BorderLayout.CENTER);
+		playersPanel.add(playerActions, BorderLayout.SOUTH);
+		playersPanel.setPreferredSize(new Dimension(260, 186));
 
 		JPanel sidePanel = new JPanel(new BorderLayout(0, 10));
 		sidePanel.setPreferredSize(new Dimension(260, 0));
@@ -266,15 +268,148 @@ public class GameRoomPanel extends JPanel {
 		sidePanel.add(chatPanel, BorderLayout.CENTER);
 		leaveRoomButton.setEnabled(false);
 		leaveRoomButton.addActionListener(event -> requestLeaveRoom());
-		muteButton.setEnabled(false);
-
-		JPanel roomButtons = new JPanel(new GridLayout(1, 2, 6, 0));
-		roomButtons.setOpaque(false);
-		roomButtons.add(muteButton);
-		roomButtons.add(leaveRoomButton);
-		sidePanel.add(roomButtons, BorderLayout.SOUTH);
 
 		add(sidePanel, BorderLayout.EAST);
+	}
+	
+	private void stylePlayerTable() {
+	    playerTable.setDefaultEditor(Object.class, null);
+	    playerTable.setFont(playerTable.getFont().deriveFont(12f));
+	    playerTable.setRowHeight(22);
+	    playerTable.setFillsViewportHeight(true);
+	    playerTable.setShowGrid(false);
+	    playerTable.setIntercellSpacing(new Dimension(0, 1));
+
+	    playerTable.getColumnModel().getColumn(0).setPreferredWidth(84);
+	    playerTable.getColumnModel().getColumn(1).setPreferredWidth(72);
+	    playerTable.getColumnModel().getColumn(2).setPreferredWidth(84);
+
+	    JLabel header = new JLabel();
+	    header.setOpaque(true);
+	    header.setFont(playerTable.getFont().deriveFont(Font.BOLD));
+	    header.setForeground(new Color(0x4F6E8B));
+	    header.setBackground(new Color(0xE7F5FF));
+	    header.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+	    playerTable.getTableHeader().setDefaultRenderer((table, value, selected, focused, row, column) -> {
+	        header.setText(String.valueOf(value));
+	        header.setHorizontalAlignment(
+	                table.convertColumnIndexToModel(column) == 1 ? JLabel.RIGHT : JLabel.LEFT);
+	        return header;
+	    });
+	    playerTable.getTableHeader().setPreferredSize(new Dimension(0, 24));
+	    playerTable.getTableHeader().setReorderingAllowed(false);
+
+	    DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
+	        @Override
+	        public Component getTableCellRendererComponent(JTable table, Object value,
+	                boolean selected, boolean focused, int row, int column) {
+	            super.getTableCellRendererComponent(table, value, selected, focused, row, column);
+
+	            int modelRow = table.convertRowIndexToModel(row);
+	            int modelColumn = table.convertColumnIndexToModel(column);
+	            String nickname = (String) table.getModel().getValueAt(modelRow, 0);
+	            boolean self = localNickname.equals(nickname);
+	            boolean score = modelColumn == 1;
+	            ScoreHighlight highlight = score ? scoreHighlights.get(nickname) : null;
+
+	            String text = value == null ? "" : value.toString();
+	            if (highlight != null) {
+	                text += " +" + highlight.points();
+	            } else if (modelColumn == 0 && self) {
+	                text += " · 나";
+	            }
+
+	            setText(text);
+	            setHorizontalAlignment(score ? JLabel.RIGHT : JLabel.LEFT);
+	            setFont(table.getFont().deriveFont(
+	                    self || score || modelColumn == 2 ? Font.BOLD : Font.PLAIN));
+	            setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+	            setBackground(self || selected ? new Color(0xEAF5FF) : Color.WHITE);
+	            setForeground(new Color(modelColumn == 2 ? 0x155A9F : 0x163959));
+
+	            if (highlight != null) {
+	                setBackground(new Color(0xDFF7E7));
+	                setForeground(new Color(0x185D3D));
+	            }
+	            return this;
+	        }
+	    };
+	    renderer.putClientProperty("html.disable", Boolean.TRUE);
+	    playerTable.setDefaultRenderer(Object.class, renderer);
+	}
+
+	private static void styleRoomButton(JButton button, boolean primary) {
+	    button.setUI(new BasicButtonUI());
+	    button.setOpaque(true);
+	    button.setPreferredSize(new Dimension(88, 28));
+	    button.setFont(button.getFont().deriveFont(Font.BOLD, 13f));
+	    button.setBorder(BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true));
+
+	    Runnable applyColors = () -> {
+	        if (button.isEnabled()) {
+	            button.setBackground(primary ? new Color(0x155A9F) : Color.WHITE);
+	            button.setForeground(primary ? Color.WHITE : new Color(0x163959));
+	        } else {
+	            button.setBackground(new Color(0xEEF5FA));
+	            button.setForeground(new Color(0x688198));
+	        }
+	    };
+	    button.addPropertyChangeListener("enabled", event -> applyColors.run());
+	    applyColors.run();
+	}
+	
+	private JPanel createGameHeader() {
+	    JLabel title = new JLabel("낙서한판  |  게임방");
+	    title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+	    title.setForeground(new Color(0x163959));
+
+	    URL logoUrl = GameRoomPanel.class.getResource("/images/login-sketchbook.png");
+	    if (logoUrl != null) {
+	        Image logo = new ImageIcon(logoUrl).getImage();
+	        title.setIcon(new ImageIcon(logo.getScaledInstance(38, 38, Image.SCALE_SMOOTH)));
+	        title.setIconTextGap(10);
+	    }
+
+	    JLabel nickname = new JLabel(localNickname + "  ·  나");
+	    nickname.putClientProperty("html.disable", Boolean.TRUE);
+	    nickname.setFont(nickname.getFont().deriveFont(Font.BOLD, 14f));
+	    nickname.setForeground(new Color(0x163959));
+	    nickname.setOpaque(true);
+	    nickname.setBackground(new Color(0xF0F8FF));
+	    nickname.setBorder(BorderFactory.createCompoundBorder(
+	            BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
+	            BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+
+	    muteButton.setEnabled(false);
+	    JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+	    actions.setOpaque(false);
+	    actions.add(nickname);
+	    actions.add(muteButton);
+
+	    JPanel header = new JPanel(new BorderLayout(8, 0));
+	    header.setBackground(new Color(0xD4ECFF));
+	    header.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 8));
+	    header.add(title, BorderLayout.WEST);
+	    header.add(actions, BorderLayout.EAST);
+	    return header;
+	}
+
+	private static JPanel createStatusCell(String caption, JLabel value, int preferredWidth) {
+	    JLabel heading = new JLabel(caption);
+	    heading.setForeground(new Color(0x4F6E8B));
+	    heading.setFont(heading.getFont().deriveFont(Font.BOLD, 12f));
+
+	    value.setForeground(new Color(0x163959));
+	    value.setFont(value.getFont().deriveFont(Font.BOLD, 15f));
+
+	    JPanel cell = new JPanel(new BorderLayout(8, 1));
+	    cell.setOpaque(false);
+	    cell.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+	    cell.setPreferredSize(new Dimension(preferredWidth, 30));
+	    cell.setMinimumSize(new Dimension(0, 30));
+	    cell.add(heading, BorderLayout.WEST);
+	    cell.add(value, BorderLayout.CENTER);
+	    return cell;
 	}
 	
 	void updatePlayers(String[] nicknames) {
@@ -383,7 +518,7 @@ public class GameRoomPanel extends JPanel {
 	    this.totalRounds = totalRounds;
 	    startGamePending = false;
 	    setWaitingForGame(false);
-	    roundLabel.setText("라운드 — / " + this.totalRounds);
+	    roundLabel.setText("— / " + this.totalRounds);
 	    appendSystemMessage("게임이 시작되었습니다.");
 	}
 
@@ -408,12 +543,7 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	private void setDrawingAllowed(boolean allowed) {
-		allowed = allowed && !leaveRoomPending;
-	    canvasPanel.setDrawingAllowed(allowed);
-
-	    for (Component tool : drawingTools.getComponents()) {
-	        tool.setEnabled(allowed);
-	    }
+	    canvasPanel.setDrawingAllowed(allowed && !leaveRoomPending);
 	}
 	
 	void setDrawingSender(Consumer<String> sendCommand) {
@@ -463,8 +593,8 @@ public class GameRoomPanel extends JPanel {
 	    canvasNoticeLabel.setVisible(false);
 	    canvasPanel.clearDrawing();
 	    setDrawingAllowed(localNickname.equals(currentDrawerNickname));
-	    wordLabel.setText("제시어 —");
-	    roundLabel.setText("라운드 " + roundNumber + " / " + totalRounds);
+	    wordLabel.setText("—");
+	    roundLabel.setText(roundNumber + " / " + totalRounds);
 	    timeBar.setMaximum(roundSeconds);
 	    updateRemainingTime(roundSeconds);
 	    updatePlayerRoles();
@@ -575,7 +705,7 @@ public class GameRoomPanel extends JPanel {
 	    setDrawingAllowed(false);
 	    updatePlayerRoles();
 	    canvasPanel.clearDrawing();
-	    wordLabel.setText("제시어 —");
+	    wordLabel.setText("—");
 	    timeLabel.setText("라운드 취소");
 	    timeBar.setValue(0);
 	    canvasNoticeLabel.setText("출제자가 퇴장했습니다. " + transitionSeconds
@@ -588,7 +718,7 @@ public class GameRoomPanel extends JPanel {
 	
 	void showWord(String word) {
 	    if (localNickname.equals(currentDrawerNickname)) {
-	        wordLabel.setText("제시어 " + word);
+	    	wordLabel.setText(word);
 	    }
 	}
 
@@ -596,7 +726,7 @@ public class GameRoomPanel extends JPanel {
 	    if (currentDrawerNickname != null && !localNickname.equals(currentDrawerNickname)
 	            && letterCount > 0) {
 	        wordLetterCount = letterCount;
-	        wordLabel.setText("제시어 " + wordLetterCount + "글자");
+	        wordLabel.setText(wordLetterCount + "글자");
 	    }
 	}
 
@@ -611,7 +741,7 @@ public class GameRoomPanel extends JPanel {
 	
 	void updateRemainingTime(int remainingSeconds) {
 	    timeBar.setValue(remainingSeconds);
-	    timeLabel.setText("남은 시간 " + timeBar.getValue() + "초");
+	    timeLabel.setText(timeBar.getValue() + "초");
 	}
 	
 	void showCorrectAnswer(String nickname, int rank, int earnedPoints) {
@@ -711,9 +841,9 @@ public class GameRoomPanel extends JPanel {
 	    currentRoundNumber = 0;
 	    currentDrawerNickname = null;
 	    canvasNoticeLabel.setVisible(false);
-	    wordLabel.setText("제시어 —");
-	    roundLabel.setText("라운드 —");
-	    timeLabel.setText("남은 시간 —");
+	    wordLabel.setText("—");
+	    roundLabel.setText("—");
+	    timeLabel.setText("—");
 	    timeBar.setValue(0);
 	    setDrawingAllowed(false);
 	    updatePlayerRoles();
@@ -787,7 +917,7 @@ public class GameRoomPanel extends JPanel {
 
 				String previewNickname = selectedRole == 0 ? "그림왕" : "그림친구";
 				GameRoomPanel previewRoom =
-				        new GameRoomPanel("1", "라운드 —", 0, samplePlayers, sampleChat, previewNickname);
+				        new GameRoomPanel("1", "—", 0, samplePlayers, sampleChat, previewNickname);
 				GameAudio previewAudio = new GameAudio();
 				previewRoom.setGameAudio(previewAudio);
 				previewAudio.playLobbyMusic();

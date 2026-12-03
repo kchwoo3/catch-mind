@@ -15,6 +15,16 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import javax.swing.ImageIcon;
 import javax.swing.JToggleButton;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+
+import javax.swing.BorderFactory;
+import javax.swing.JComponent;
+import javax.swing.plaf.basic.BasicToggleButtonUI;
 
 final class GameAudio implements AutoCloseable {
 	private static final ImageIcon SOUND_ON_ICON = loadSoundIcon("sound-on.png");
@@ -41,6 +51,10 @@ final class GameAudio implements AutoCloseable {
     }
 
     void bindMuteButton(JToggleButton button) {
+    	if (SOUND_ON_ICON != null && SOUND_OFF_ICON != null) {
+    	    styleMuteButton(button);
+    	}
+    	
         updateMuteButton(button);
         button.setEnabled(true);
 
@@ -56,6 +70,48 @@ final class GameAudio implements AutoCloseable {
         });
     }
 
+    private static void styleMuteButton(JToggleButton button) {
+        button.setUI(new BasicToggleButtonUI() {
+            @Override
+            public void paint(Graphics g, JComponent component) {
+                JToggleButton toggle = (JToggleButton) component;
+                int size = Math.min(44, Math.min(toggle.getWidth(), toggle.getHeight()));
+                int x = (toggle.getWidth() - size) / 2;
+                int y = (toggle.getHeight() - size) / 2;
+
+                Graphics2D shape = (Graphics2D) g.create();
+                try {
+                    shape.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                            RenderingHints.VALUE_ANTIALIAS_ON);
+
+                    Color fill = new Color(0xF7FCFF);
+                    if (toggle.getModel().isPressed()) {
+                        fill = new Color(0xDFF1FF);
+                    } else if (toggle.getModel().isRollover()) {
+                        fill = new Color(0xEAF6FF);
+                    }
+
+                    shape.setColor(fill);
+                    shape.fillRoundRect(x, y, size, size, 12, 12);
+                    shape.setColor(new Color(toggle.hasFocus() ? 0x2F7DC3 : 0x9CC9ED));
+                    shape.drawRoundRect(x, y, size - 1, size - 1, 12, 12);
+                } finally {
+                    shape.dispose();
+                }
+
+                super.paint(g, component);
+            }
+        });
+
+        button.setPreferredSize(new Dimension(44, 44));
+        button.setBorder(BorderFactory.createEmptyBorder());
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(false);
+        button.setOpaque(false);
+        button.setRolloverEnabled(true);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    }
+    
     private void updateMuteButton(JToggleButton button) {
         boolean muted = isMuted();
         String label = muted ? "소리 꺼짐" : "소리 켜짐";
