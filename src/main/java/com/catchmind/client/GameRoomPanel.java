@@ -2,13 +2,19 @@ package com.catchmind.client;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Point;
+import java.awt.RenderingHints;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -22,9 +28,6 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.awt.Component;
-import java.awt.GridLayout;
-import javax.swing.plaf.basic.BasicButtonUI;
 
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
@@ -36,11 +39,11 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
@@ -49,7 +52,7 @@ public class GameRoomPanel extends JPanel {
 	record FinalStanding(String nickname, int score, int rank) {}
 	private record ScoreHighlight(int points, Timer timer) {}
 	private final Map<String, ScoreHighlight> scoreHighlights = new HashMap<>();
-	private final JTextArea chatHistory = new JTextArea();
+	private final RoomChatPane chatHistory = new RoomChatPane();
 	private final JButton startGameButton = new JButton("게임 시작");
 	private final JButton leaveRoomButton = new JButton("방 나가기");
 	private final JToggleButton muteButton = new JToggleButton("소리 켜짐");
@@ -63,12 +66,14 @@ public class GameRoomPanel extends JPanel {
 	private final JLabel timeLabel;
 	private final JProgressBar timeBar;
 	private final DrawingPanel canvasPanel;
-	private final JLabel canvasNoticeLabel = new JLabel();
+	private final JLabel canvasNoticeLabel = new JLabel("", JLabel.CENTER);
+	private final JLabel canvasNoticeDetailLabel = new JLabel("", JLabel.CENTER);
 	private final JLabel roundCountdownLabel = new JLabel("", JLabel.CENTER);
+	private final JPanel canvasNoticeCard;
 	private boolean roundTransitionActive;
 	private int roundCountdownSeconds;
 	private final Timer gameStartNoticeTimer =
-	        new Timer(1500, event -> canvasNoticeLabel.setVisible(false));
+			new Timer(1500, event -> hideCanvasNotice());
 	private final JPanel drawingTools;
 	private boolean waitingForGame = true;
 	private boolean startGamePending;
@@ -89,17 +94,17 @@ public class GameRoomPanel extends JPanel {
 	}
 
 	public GameRoomPanel(String roomId, String localNickname) {
-	    this(roomId, "—", 0, new Object[0][0], "", localNickname);
+		this(roomId, "—", 0, new Object[0][0], localNickname);
 	    setDrawingAllowed(false);
 	}
 
 	private GameRoomPanel(String roomId, String roundText, int remainingSeconds,
-	        Object[][] players, String chatText, String localNickname) {
-	    super(new BorderLayout(14, 14));
+	        Object[][] players, String localNickname) {
+	    super(new BorderLayout(10, 10));
 	    gameStartNoticeTimer.setRepeats(false);
 	    this.localNickname = localNickname;
 	    setBackground(new Color(0xE7F5FF));
-		setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+		setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
 		JLabel roomValue = new JLabel(roomId);
 		roundLabel = new JLabel(roundText);
@@ -134,33 +139,18 @@ public class GameRoomPanel extends JPanel {
 		cell.weightx = 1.6;
 		statusPanel.add(timerCell, cell);
 
-		JPanel top = new JPanel(new BorderLayout(0, 8));
+		JPanel top = new JPanel(new BorderLayout(0, 6));
 		top.setOpaque(false);
 		top.add(createGameHeader(), BorderLayout.NORTH);
 		top.add(statusPanel, BorderLayout.CENTER);
 		add(top, BorderLayout.NORTH);
 
-		canvasNoticeLabel.setOpaque(true);
-		canvasNoticeLabel.setBackground(Color.WHITE);
-		canvasNoticeLabel.setBorder(BorderFactory.createCompoundBorder(
-		        BorderFactory.createLineBorder(new Color(0xBFE7FF)),
-		        BorderFactory.createEmptyBorder(12, 18, 12, 18)));
-
 		canvasPanel = new DrawingPanel();
 		canvasPanel.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
 		canvasPanel.setLayout(new GridBagLayout());
-		canvasNoticeLabel.setFont(canvasNoticeLabel.getFont().deriveFont(Font.BOLD, 18f));
-		canvasNoticeLabel.setForeground(new Color(0x16366D));
-		canvasNoticeLabel.setVisible(false);
-		roundCountdownLabel.setFont(roundCountdownLabel.getFont().deriveFont(Font.BOLD, 30f));
-		roundCountdownLabel.setForeground(new Color(0x16366D));
-		roundCountdownLabel.setVisible(false);
 
-		JPanel noticePanel = new JPanel(new BorderLayout(0, 6));
-		noticePanel.setOpaque(false);
-		noticePanel.add(canvasNoticeLabel, BorderLayout.CENTER);
-		noticePanel.add(roundCountdownLabel, BorderLayout.SOUTH);
-		canvasPanel.add(noticePanel);
+		canvasNoticeCard = createCanvasNoticeCard();
+		canvasPanel.add(canvasNoticeCard);
 
 		drawingTools = canvasPanel.createToolsPanel();
 
@@ -198,7 +188,17 @@ public class GameRoomPanel extends JPanel {
 		playerActions.add(startGameButton);
 		playerActions.add(leaveRoomButton);
 
-		JPanel playersPanel = new JPanel(new BorderLayout(0, 5));
+		JPanel playersPanel = new JPanel(new BorderLayout(0, 5)) {
+		    @Override
+		    public Dimension getPreferredSize() {
+		        Container parent = getParent();
+		        int availableHeight = parent == null ? 0 : parent.getHeight();
+		        int height = availableHeight > 0
+		                ? Math.clamp(availableHeight * 2 / 5, 118, 190)
+		                : 186;
+		        return new Dimension(0, height);
+		    }
+		};
 		playersPanel.setBackground(Color.WHITE);
 		playersPanel.setBorder(BorderFactory.createCompoundBorder(
 		        BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
@@ -206,22 +206,29 @@ public class GameRoomPanel extends JPanel {
 		playersPanel.add(playersTitle, BorderLayout.NORTH);
 		playersPanel.add(playerScroll, BorderLayout.CENTER);
 		playersPanel.add(playerActions, BorderLayout.SOUTH);
-		playersPanel.setPreferredSize(new Dimension(260, 186));
 
-		JPanel sidePanel = new JPanel(new BorderLayout(0, 10));
-		sidePanel.setPreferredSize(new Dimension(260, 0));
+		JPanel sidePanel = new JPanel(new BorderLayout(0, 8)) {
+		    @Override
+		    public Dimension getPreferredSize() {
+		        int width = Math.clamp(GameRoomPanel.this.getWidth() / 4, 220, 340);
+		        return new Dimension(width, 0);
+		    }
+		};
 		sidePanel.setOpaque(false);
 		sidePanel.add(playersPanel, BorderLayout.NORTH);
-
-		chatHistory.setText(chatText);
-		chatHistory.setEditable(false);
-		chatHistory.setLineWrap(true);
-		chatHistory.setWrapStyleWord(true);
 
 		JPanel chatInputPanel = new JPanel(new BorderLayout(4, 0));
 		chatInputPanel.setOpaque(false);
 		JTextField chatInput = new JTextField();
+		chatInput.setPreferredSize(new Dimension(0, 28));
+		chatInput.setBackground(new Color(0xF4FAFF));
+		chatInput.setBorder(BorderFactory.createCompoundBorder(
+		        BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
+		        BorderFactory.createEmptyBorder(0, 7, 0, 7)));
+
 		JButton chatSendButton = new JButton("전송");
+		styleRoomButton(chatSendButton, true);
+		chatSendButton.setPreferredSize(new Dimension(58, 28));
 
 		JLabel chatError = new JLabel("전송 실패. 연결을 확인하세요.");
 		chatError.setForeground(new Color(0xA32121));
@@ -259,10 +266,22 @@ public class GameRoomPanel extends JPanel {
 		chatInputPanel.add(chatInput, BorderLayout.CENTER);
 		chatInputPanel.add(chatSendButton, BorderLayout.EAST);
 
-		JPanel chatPanel = new JPanel(new BorderLayout(0, 4));
+		JLabel chatTitle = new JLabel("채팅");
+		chatTitle.setFont(chatTitle.getFont().deriveFont(Font.BOLD, 16f));
+		chatTitle.setForeground(new Color(0x163959));
+
+		JScrollPane chatScroll = new JScrollPane(chatHistory);
+		chatScroll.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(0xD8E9F7)));
+		chatScroll.getViewport().setBackground(Color.WHITE);
+		chatScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+
+		JPanel chatPanel = new JPanel(new BorderLayout(0, 5));
 		chatPanel.setBackground(Color.WHITE);
-		chatPanel.setBorder(BorderFactory.createTitledBorder("채팅"));
-		chatPanel.add(new JScrollPane(chatHistory), BorderLayout.CENTER);
+		chatPanel.setBorder(BorderFactory.createCompoundBorder(
+		        BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
+		        BorderFactory.createEmptyBorder(6, 9, 6, 9)));
+		chatPanel.add(chatTitle, BorderLayout.NORTH);
+		chatPanel.add(chatScroll, BorderLayout.CENTER);
 		chatPanel.add(chatInputPanel, BorderLayout.SOUTH);
 
 		sidePanel.add(chatPanel, BorderLayout.CENTER);
@@ -358,6 +377,66 @@ public class GameRoomPanel extends JPanel {
 	    applyColors.run();
 	}
 	
+	private JPanel createCanvasNoticeCard() {
+	    canvasNoticeLabel.setFont(canvasNoticeLabel.getFont().deriveFont(Font.BOLD, 17f));
+	    canvasNoticeLabel.setForeground(new Color(0x163959));
+
+	    canvasNoticeDetailLabel.setFont(canvasNoticeDetailLabel.getFont().deriveFont(13f));
+	    canvasNoticeDetailLabel.setForeground(new Color(0x4F6E8B));
+
+	    roundCountdownLabel.setFont(roundCountdownLabel.getFont().deriveFont(Font.BOLD, 30f));
+	    roundCountdownLabel.setForeground(new Color(0x155A9F));
+	    roundCountdownLabel.setVisible(false);
+
+	    JPanel message = new JPanel(new BorderLayout(0, 5));
+	    message.setOpaque(false);
+	    message.add(canvasNoticeLabel, BorderLayout.CENTER);
+	    message.add(canvasNoticeDetailLabel, BorderLayout.SOUTH);
+
+	    JPanel card = new JPanel(new BorderLayout(0, 6)) {
+	        @Override
+	        public boolean contains(int x, int y) {
+	            return false;
+	        }
+
+	        @Override
+	        protected void paintComponent(Graphics graphics) {
+	            super.paintComponent(graphics);
+
+	            Graphics2D g = (Graphics2D) graphics.create();
+	            try {
+	                g.setRenderingHint(
+	                        RenderingHints.KEY_ANTIALIASING,
+	                        RenderingHints.VALUE_ANTIALIAS_ON);
+	                g.setColor(Color.WHITE);
+	                g.fillRoundRect(0, 0, getWidth(), getHeight(), 20, 20);
+	                g.setColor(new Color(0xBFD8EC));
+	                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+	            } finally {
+	                g.dispose();
+	            }
+	        }
+	    };
+
+	    card.setOpaque(false);
+	    card.setBorder(BorderFactory.createEmptyBorder(12, 20, 12, 20));
+	    card.add(message, BorderLayout.CENTER);
+	    card.add(roundCountdownLabel, BorderLayout.SOUTH);
+	    card.setVisible(false);
+	    return card;
+	}
+
+	private void showCanvasNotice(String title, String detail) {
+	    canvasNoticeLabel.setText(title);
+	    canvasNoticeDetailLabel.setText(detail);
+	    canvasNoticeDetailLabel.setVisible(!detail.isEmpty());
+	    canvasNoticeCard.setVisible(true);
+	}
+
+	private void hideCanvasNotice() {
+	    canvasNoticeCard.setVisible(false);
+	}
+	
 	private JPanel createGameHeader() {
 	    JLabel title = new JLabel("낙서한판  |  게임방");
 	    title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
@@ -388,7 +467,7 @@ public class GameRoomPanel extends JPanel {
 
 	    JPanel header = new JPanel(new BorderLayout(8, 0));
 	    header.setBackground(new Color(0xD4ECFF));
-	    header.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 8));
+	    header.setBorder(BorderFactory.createEmptyBorder(5, 12, 5, 8));
 	    header.add(title, BorderLayout.WEST);
 	    header.add(actions, BorderLayout.EAST);
 	    return header;
@@ -590,7 +669,7 @@ public class GameRoomPanel extends JPanel {
 	    currentRoundNumber = roundNumber;
 	    lastRoundAnswer = "—";
 	    currentDrawerNickname = drawerNickname;
-	    canvasNoticeLabel.setVisible(false);
+	    hideCanvasNotice();
 	    canvasPanel.clearDrawing();
 	    setDrawingAllowed(localNickname.equals(currentDrawerNickname));
 	    wordLabel.setText("—");
@@ -600,8 +679,7 @@ public class GameRoomPanel extends JPanel {
 	    updatePlayerRoles();
 
 	    if (firstRound) {
-	        canvasNoticeLabel.setText("게임이 시작되었습니다!");
-	        canvasNoticeLabel.setVisible(true);
+	    	showCanvasNotice("게임이 시작되었습니다!", "");
 	        gameStartNoticeTimer.restart();
 	    }
 	}
@@ -631,27 +709,13 @@ public class GameRoomPanel extends JPanel {
 	    wordLabel.setText("정답 " + answer);
 	    timeLabel.setText(timedOut ? "시간 초과" : "라운드 종료");
 
-	    String notice = "라운드가 종료됐습니다.";
+	    String title = timedOut ? "시간이 초과됐습니다." : "라운드가 종료됐습니다.";
+	    String detail = "정답은 " + answer + "입니다.";
+	    showCanvasNotice(title, detail);
 
 	    if (timedOut) {
-	        notice = "시간이 초과됐습니다. 정답은 " + answer + "입니다.";
-	        appendSystemMessage(notice);
-
-	        if (transitionSeconds > 0) {
-	            String escapedNotice = notice.replace("&", "&amp;")
-	                    .replace("<", "&lt;")
-	                    .replace(">", "&gt;");
-
-	            notice = "<html><center>" + escapedNotice + "<br>"
-	                    + transitionSeconds + "초 후 다음 라운드가 시작됩니다."
-	                    + "</center></html>";
-	        }
-	    } else if (transitionSeconds > 0) {
-	        notice += " " + transitionSeconds + "초 후 다음 라운드가 시작됩니다.";
+	        appendSystemMessage(title + " " + detail);
 	    }
-
-	    canvasNoticeLabel.setText(notice);
-	    canvasNoticeLabel.setVisible(true);
 	    if (timedOut && transitionSeconds > 0 && audio != null) {
 	        audio.playNotice();
 	    }
@@ -669,7 +733,7 @@ public class GameRoomPanel extends JPanel {
 	    }
 
 	    roundCountdownSeconds = seconds;
-	    roundCountdownLabel.setText(Integer.toString(seconds));
+	    roundCountdownLabel.setText(seconds + "초");
 	    roundCountdownLabel.setVisible(true);
 	}
 
@@ -708,9 +772,7 @@ public class GameRoomPanel extends JPanel {
 	    wordLabel.setText("—");
 	    timeLabel.setText("라운드 취소");
 	    timeBar.setValue(0);
-	    canvasNoticeLabel.setText("출제자가 퇴장했습니다. " + transitionSeconds
-	            + "초 후 다음 출제자로 넘어갑니다.");
-	    canvasNoticeLabel.setVisible(true);
+	    showCanvasNotice("출제자가 퇴장했습니다.", "같은 라운드를 다시 시작합니다.");
 	    if (audio != null) {
 	        audio.playNotice();
 	    }
@@ -748,8 +810,8 @@ public class GameRoomPanel extends JPanel {
 		if (audio != null) {
 		    audio.playCorrect();
 		}
-	    appendSystemMessage(nickname + "님이 " + rank + "번째로 정답을 맞혔습니다. (+"
-	            + earnedPoints + "점)");
+		chatHistory.appendCorrect(nickname + "님이 " + rank + "번째로 정답을 맞혔습니다. (+"
+		        + earnedPoints + "점)");
 
 	    ScoreHighlight previous = scoreHighlights.remove(nickname);
 	    if (previous != null) {
@@ -840,7 +902,7 @@ public class GameRoomPanel extends JPanel {
 		gameStartNoticeTimer.stop();
 	    currentRoundNumber = 0;
 	    currentDrawerNickname = null;
-	    canvasNoticeLabel.setVisible(false);
+	    hideCanvasNotice();
 	    wordLabel.setText("—");
 	    roundLabel.setText("—");
 	    timeLabel.setText("—");
@@ -851,20 +913,11 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	void appendChatMessage(String nickname, String body) {
-		appendChatLine(nickname + ": " + body);
+	    chatHistory.appendChat(nickname, body);
 	}
 
 	void appendSystemMessage(String body) {
-		appendChatLine("[시스템] " + body);
-	}
-
-	private void appendChatLine(String line) {
-		if (chatHistory.getDocument().getLength() > 0) {
-			chatHistory.append("\n");
-		}
-
-		chatHistory.append(line);
-		chatHistory.setCaretPosition(chatHistory.getDocument().getLength());
+	    chatHistory.appendSystem(body);
 	}
 	
 	private List<FinalStanding> buildPreviewStandings() {
@@ -902,7 +955,6 @@ public class GameRoomPanel extends JPanel {
 				    { "그림친구", 0 },
 				    { "낙서왕", 0 }
 				};
-				String sampleChat = "그림왕: 안녕하세요!\n스케치왕: 반가워요!";
 
 				String[] roleOptions = { "방장", "일반 참가자" };
 				int selectedRole = JOptionPane.showOptionDialog(
@@ -917,7 +969,9 @@ public class GameRoomPanel extends JPanel {
 
 				String previewNickname = selectedRole == 0 ? "그림왕" : "그림친구";
 				GameRoomPanel previewRoom =
-				        new GameRoomPanel("1", "—", 0, samplePlayers, sampleChat, previewNickname);
+				        new GameRoomPanel("1", "—", 0, samplePlayers, previewNickname);
+				previewRoom.appendChatMessage("그림왕", "안녕하세요!");
+				previewRoom.appendChatMessage("스케치왕", "반가워요!");
 				GameAudio previewAudio = new GameAudio();
 				previewRoom.setGameAudio(previewAudio);
 				previewAudio.playLobbyMusic();

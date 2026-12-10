@@ -339,7 +339,7 @@ public class DrawingPanel extends JPanel {
 	        return;
 	    }
 
-	    int size = Math.max(32, Math.min(52, room / iconCount));
+	    int size = Math.clamp(room / iconCount, 28, 52);
 	    boolean changed = false;
 	    for (Component tool : panel.getComponents()) {
 	        Dimension current = tool.getPreferredSize();

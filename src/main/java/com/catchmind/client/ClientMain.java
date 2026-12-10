@@ -234,6 +234,10 @@ public class ClientMain {
 	public static void main(String[] args) {
 		SwingUtilities.invokeLater(() -> {
 			JFrame frame = new JFrame("낙서한판 로그인");
+			URL windowIconUrl = ClientMain.class.getResource("/images/login-sketchbook.png");
+			if (windowIconUrl != null) {
+			    frame.setIconImage(new ImageIcon(windowIconUrl).getImage());
+			}
 			GameAudio audio = new GameAudio();
 			frame.addWindowListener(new WindowAdapter() {
 			    @Override
