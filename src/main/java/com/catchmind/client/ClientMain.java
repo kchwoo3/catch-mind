@@ -172,9 +172,72 @@ public class ClientMain {
 		gameRoom.handleGameCompleted(standings);
 	}
 
+	private static void styleLobbyUsers(JList<String> list, String localNickname) {
+	    JLabel name = new JLabel();
+	    name.putClientProperty("html.disable", Boolean.TRUE);
+	    name.setForeground(new Color(0x163959));
+	    name.setIconTextGap(10);
+
+	    URL avatarUrl = ClientMain.class.getResource("/images/player-icon.png");
+	    if (avatarUrl != null) {
+	        Image image = new ImageIcon(avatarUrl).getImage();
+	        name.setIcon(new ImageIcon(image.getScaledInstance(30, 30, Image.SCALE_SMOOTH)));
+	    }
+
+	    JLabel badge = new JLabel("나", JLabel.CENTER);
+	    badge.setOpaque(true);
+	    badge.setBackground(new Color(0x155A9F));
+	    badge.setForeground(Color.WHITE);
+	    badge.setFont(badge.getFont().deriveFont(Font.BOLD, 12f));
+	    badge.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+
+	    JPanel badgePosition = new JPanel(new GridBagLayout());
+	    badgePosition.setOpaque(false);
+	    badgePosition.add(badge);
+
+	    JPanel row = new JPanel(new BorderLayout(10, 0));
+	    row.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+	    row.add(name, BorderLayout.CENTER);
+	    row.add(badgePosition, BorderLayout.EAST);
+
+	    list.setFixedCellHeight(46);
+	    list.setCellRenderer((users, nickname, index, selected, focused) -> {
+	        boolean self = localNickname.equals(nickname);
+	        row.setBackground(self ? new Color(0xE4F3FF)
+	                : selected ? new Color(0xF0F8FF) : Color.WHITE);
+	        name.setText(nickname);
+	        name.setFont(users.getFont().deriveFont(self ? Font.BOLD : Font.PLAIN, 15f));
+	        badgePosition.setVisible(self);
+	        return row;
+	    });
+	}
+	
+	private static JPanel createLoginField(String text, JTextField input) {
+	    JLabel label = new JLabel(text);
+	    label.setLabelFor(input);
+	    label.setForeground(new Color(0x163959));
+	    label.setFont(label.getFont().deriveFont(Font.BOLD, 14f));
+
+	    input.setPreferredSize(new Dimension(250, 36));
+	    input.setFont(input.getFont().deriveFont(15f));
+	    input.setBorder(BorderFactory.createCompoundBorder(
+	            BorderFactory.createLineBorder(new Color(0xBFD8EC)),
+	            BorderFactory.createEmptyBorder(0, 10, 0, 10)));
+
+	    JPanel field = new JPanel(new BorderLayout(0, 5));
+	    field.setOpaque(false);
+	    field.add(label, BorderLayout.NORTH);
+	    field.add(input, BorderLayout.CENTER);
+	    return field;
+	}
+	
 	public static void main(String[] args) {
 		SwingUtilities.invokeLater(() -> {
 			JFrame frame = new JFrame("낙서한판 로그인");
+			URL windowIconUrl = ClientMain.class.getResource("/images/login-sketchbook.png");
+			if (windowIconUrl != null) {
+			    frame.setIconImage(new ImageIcon(windowIconUrl).getImage());
+			}
 			GameAudio audio = new GameAudio();
 			frame.addWindowListener(new WindowAdapter() {
 			    @Override
@@ -183,20 +246,17 @@ public class ClientMain {
 			    }
 			});
 			frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-			frame.setSize(760, 420);
+			frame.setSize(900, 540);
 			frame.setLocationRelativeTo(null);
-			JPanel panel = new JPanel(new GridLayout(3, 2, 15, 15));
-
 			JTextField ipField = new JTextField("127.0.0.1", 12);
 			JTextField portField = new JTextField("5000", 12);
 			JTextField nicknameField = new JTextField(12);
 
-			panel.add(new JLabel("서버 IP"));
-			panel.add(ipField);
-			panel.add(new JLabel("포트"));
-			panel.add(portField);
-			panel.add(new JLabel("닉네임"));
-			panel.add(nicknameField);
+			JPanel panel = new JPanel(new GridLayout(0, 1, 0, 12));
+			panel.setOpaque(false);
+			panel.add(createLoginField("서버 IP", ipField));
+			panel.add(createLoginField("포트", portField));
+			panel.add(createLoginField("닉네임", nicknameField));
 
 			JButton connectButton = new JButton("접속");
 
@@ -251,7 +311,7 @@ public class ClientMain {
 								lobbyPanel.setBackground(new Color(0xDDF3FF));
 								lobbyPanel.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
-								JLabel lobbyTitle = new JLabel("낙서한판 대기실");
+								JLabel lobbyTitle = new JLabel("낙서한판  |  대기실");
 								lobbyTitle.setFont(lobbyTitle.getFont().deriveFont(Font.BOLD, 24f));
 								lobbyTitle.setForeground(new Color(0x16366D));
 
@@ -264,23 +324,32 @@ public class ClientMain {
 								}
 
 								JPanel lobbyHeader = new JPanel(new BorderLayout());
-								lobbyHeader.setBackground(new Color(0xDDF3FF));
+								lobbyHeader.setBackground(new Color(0xD4ECFF));
 								lobbyHeader.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
 								lobbyHeader.add(lobbyTitle, BorderLayout.WEST);
-								lobbyHeader.add(new JLabel("내 닉네임 : " + nickname), BorderLayout.EAST);
+								JLabel myNickname = new JLabel(nickname + "  ·  나");
+								myNickname.setFont(myNickname.getFont().deriveFont(Font.BOLD, 14f));
+								myNickname.setForeground(new Color(0x163959));
+
+								JPanel headerActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+								headerActions.setOpaque(false);
+								headerActions.add(myNickname);
+								headerActions.add(audio.createMuteButton());
+								lobbyHeader.add(headerActions, BorderLayout.EAST);
 								lobbyPanel.add(lobbyHeader, BorderLayout.NORTH);
 
 								JPanel roomsPanel = new JPanel(new BorderLayout(0, 8));
-								roomsPanel.setBackground(new Color(0xDDF3FF));
+								roomsPanel.setBackground(Color.WHITE);
 								roomsPanel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 								roomsPanel.add(new JLabel("방 목록"), BorderLayout.NORTH);
 								roomsPanel.add(new JScrollPane(roomList), BorderLayout.CENTER);
 								lobbyPanel.add(roomsPanel, BorderLayout.CENTER);
 
 								JPanel lobbyUsersPanel = new JPanel(new BorderLayout(0, 8));
-								lobbyUsersPanel.setBackground(new Color(0xDDF3FF));
+								lobbyUsersPanel.setBackground(Color.WHITE);
 								lobbyUsersPanel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 								lobbyUsersPanel.add(new JLabel("접속자 목록"), BorderLayout.NORTH);
+								styleLobbyUsers(lobbyUserList, nickname);
 								lobbyUsersPanel.add(new JScrollPane(lobbyUserList), BorderLayout.CENTER);
 								lobbyUsersPanel.setPreferredSize(new Dimension(220, 0));
 								lobbyPanel.add(lobbyUsersPanel, BorderLayout.EAST);
@@ -352,7 +421,6 @@ public class ClientMain {
 
 								JPanel lobbyButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
 								lobbyButtons.setOpaque(false);
-								lobbyButtons.add(audio.createMuteButton());
 								lobbyButtons.add(refreshButton);
 								lobbyButtons.add(createRoomButton);
 								lobbyButtons.add(quickJoinButton);
@@ -606,39 +674,59 @@ public class ClientMain {
 			});
 
 			JLabel illustration = new JLabel("", JLabel.CENTER);
+			JLabel headerTitle = new JLabel("낙서한판  |  로그인");
+			headerTitle.setFont(headerTitle.getFont().deriveFont(Font.BOLD, 22f));
+			headerTitle.setForeground(new Color(0x163959));
+
 			URL imageUrl = ClientMain.class.getResource("/images/login-sketchbook.png");
 			if (imageUrl != null) {
-				Image image = new ImageIcon(imageUrl).getImage();
-				illustration.setIcon(new ImageIcon(image.getScaledInstance(230, 230, Image.SCALE_SMOOTH)));
+			    Image image = new ImageIcon(imageUrl).getImage();
+			    illustration.setIcon(new ImageIcon(image.getScaledInstance(275, 275, Image.SCALE_SMOOTH)));
+			    headerTitle.setIcon(new ImageIcon(image.getScaledInstance(38, 38, Image.SCALE_SMOOTH)));
+			    headerTitle.setIconTextGap(10);
 			}
-			illustration.setOpaque(true);
-			illustration.setBackground(new Color(0xDDF3FF));
 
-			JLabel title = new JLabel("낙서한판", JLabel.CENTER);
-			title.setFont(title.getFont().deriveFont(Font.BOLD, 32f));
-			title.setForeground(new Color(0x16366D));
+			JPanel header = new JPanel(new BorderLayout());
+			header.setBackground(new Color(0xD4ECFF));
+			header.setBorder(BorderFactory.createEmptyBorder(10, 18, 10, 18));
+			header.add(headerTitle, BorderLayout.WEST);
+			header.add(audio.createMuteButton(), BorderLayout.EAST);
 
-			panel.setOpaque(false);
+			JLabel title = new JLabel("로그인");
+			title.setFont(title.getFont().deriveFont(Font.BOLD, 27f));
+			title.setForeground(new Color(0x163959));
 
-			JPanel formCard = new JPanel(new BorderLayout(0, 18));
+			connectButton.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+			connectButton.setOpaque(true);
+			connectButton.setBackground(new Color(0x155A9F));
+			connectButton.setForeground(Color.WHITE);
+			connectButton.setFont(connectButton.getFont().deriveFont(Font.BOLD, 15f));
+			connectButton.setPreferredSize(new Dimension(250, 40));
+
+			JPanel formCard = new JPanel(new BorderLayout(0, 14));
 			formCard.setOpaque(false);
 			formCard.add(title, BorderLayout.NORTH);
 			formCard.add(panel, BorderLayout.CENTER);
-			JPanel loginButtons = new JPanel(new GridLayout(1, 2, 8, 0));
-			loginButtons.setOpaque(false);
-			loginButtons.add(connectButton);
-			loginButtons.add(audio.createMuteButton());
-			formCard.add(loginButtons, BorderLayout.SOUTH);
+			formCard.add(connectButton, BorderLayout.SOUTH);
 
 			JPanel formSide = new JPanel(new GridBagLayout());
-			formSide.setBackground(new Color(0xDDF3FF));
+			formSide.setOpaque(false);
 			formSide.add(formCard);
 
-			JPanel loginScreen = new JPanel(new GridLayout(1, 2, 14, 0));
-			loginScreen.setBackground(new Color(0xDDF3FF));
-			loginScreen.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-			loginScreen.add(illustration);
-			loginScreen.add(formSide);
+			JPanel loginCard = new JPanel(new GridLayout(1, 2, 16, 0));
+			loginCard.setBackground(Color.WHITE);
+			loginCard.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
+			loginCard.add(illustration);
+			loginCard.add(formSide);
+
+			JPanel body = new JPanel(new BorderLayout());
+			body.setBackground(new Color(0xE7F5FF));
+			body.setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
+			body.add(loginCard, BorderLayout.CENTER);
+
+			JPanel loginScreen = new JPanel(new BorderLayout());
+			loginScreen.add(header, BorderLayout.NORTH);
+			loginScreen.add(body, BorderLayout.CENTER);
 			frame.setContentPane(loginScreen);
 
 			frame.setVisible(true);

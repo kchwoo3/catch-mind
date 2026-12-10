@@ -1,27 +1,45 @@
 package com.catchmind.client;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Point;
+import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
+import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.Icon;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicButtonUI;
+import javax.swing.plaf.basic.BasicToggleButtonUI;
 
 public class DrawingPanel extends JPanel {
 	private static final long serialVersionUID = 1L;
@@ -56,12 +74,14 @@ public class DrawingPanel extends JPanel {
 	private Color penColor = Color.BLACK;
 	private int penWidth = 2;
 	private boolean eraserMode;
+	private JPanel toolsPanel;
+	private JComboBox<Integer> widthSelect;
 	private boolean drawingAllowed = true;
 	private Consumer<Segment> strokeAction = this::addSegment;
 	private Runnable clearAction = this::clearDrawing;
 
 	public DrawingPanel() {
-		setBackground(new Color(0xEDF2F6));
+		setBackground(Color.WHITE);
 
 		MouseAdapter mouse = new MouseAdapter() {
 			@Override
@@ -103,29 +123,23 @@ public class DrawingPanel extends JPanel {
 	}
 
 	private Rectangle2D getCanvasBounds() {
-		Insets insets = getInsets();
-		int availableWidth = Math.max(0, getWidth() - insets.left - insets.right);
-		int availableHeight = Math.max(0, getHeight() - insets.top - insets.bottom);
-
-		double scale = Math.min((double) availableWidth / CANVAS_WIDTH, (double) availableHeight / CANVAS_HEIGHT);
-
-		double width = CANVAS_WIDTH * scale;
-		double height = CANVAS_HEIGHT * scale;
-
-		return new Rectangle2D.Double(insets.left + (availableWidth - width) / 2,
-				insets.top + (availableHeight - height) / 2, width, height);
+	    Insets insets = getInsets();
+	    int width = Math.max(0, getWidth() - insets.left - insets.right);
+	    int height = Math.max(0, getHeight() - insets.top - insets.bottom);
+	    return new Rectangle2D.Double(insets.left, insets.top, width, height);
 	}
 
 	private Point toCanvasPoint(Point panelPoint) {
-		Rectangle2D bounds = getCanvasBounds();
-		if (!bounds.contains(panelPoint)) {
-			return null;
-		}
+	    Rectangle2D bounds = getCanvasBounds();
+	    if (!bounds.contains(panelPoint)) {
+	        return null;
+	    }
 
-		double scale = bounds.getWidth() / CANVAS_WIDTH;
-		int x = Math.min(CANVAS_WIDTH - 1, (int) ((panelPoint.x - bounds.getX()) / scale));
-		int y = Math.min(CANVAS_HEIGHT - 1, (int) ((panelPoint.y - bounds.getY()) / scale));
-		return new Point(x, y);
+	    double width = Math.max(1.0, bounds.getWidth() - 1);
+	    double height = Math.max(1.0, bounds.getHeight() - 1);
+	    int x = (int) Math.round((panelPoint.x - bounds.getX()) * (CANVAS_WIDTH - 1) / width);
+	    int y = (int) Math.round((panelPoint.y - bounds.getY()) * (CANVAS_HEIGHT - 1) / height);
+	    return new Point(x, y);
 	}
 
 	@Override
@@ -142,11 +156,9 @@ public class DrawingPanel extends JPanel {
 			pen.clip(bounds);
 			pen.translate(bounds.getX(), bounds.getY());
 
-			double scale = bounds.getWidth() / CANVAS_WIDTH;
-			pen.scale(scale, scale);
-
-			pen.setColor(Color.WHITE);
-			pen.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+			double scaleX = Math.max(1.0, bounds.getWidth() - 1) / (CANVAS_WIDTH - 1);
+			double scaleY = Math.max(1.0, bounds.getHeight() - 1) / (CANVAS_HEIGHT - 1);
+			pen.scale(scaleX, scaleY);
 
 			for (Segment segment : segments) {
 				pen.setColor(segment.color());
@@ -165,6 +177,7 @@ public class DrawingPanel extends JPanel {
 		this.drawingAllowed = drawingAllowed;
 		drawingStroke = false;
 		previousPoint = null;
+		updateToolsEnabled();
 	}
 
 	void setDrawingActions(Consumer<Segment> strokeAction, Runnable clearAction) {
@@ -189,43 +202,196 @@ public class DrawingPanel extends JPanel {
 	}
 
 	JPanel createToolsPanel() {
-		JPanel toolsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+	    toolsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 5));
+	    toolsPanel.setBackground(Color.WHITE);
+	    toolsPanel.setBorder(BorderFactory.createCompoundBorder(
+	            BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
+	            BorderFactory.createEmptyBorder(0, 3, 0, 3)));
 
-		JComboBox<PenColor> colorSelect = new JComboBox<>(PenColor.values());
-		colorSelect.setSelectedItem(PenColor.BLACK);
+	    ButtonGroup selection = new ButtonGroup();
+	    for (PenColor color : PenColor.values()) {
+	        String file = "paint-" + color.name().toLowerCase(Locale.ROOT) + ".png";
+	        JToggleButton paint = createToolButton(color.label, file);
+	        selection.add(paint);
+	        paint.setSelected(!eraserMode && penColor.equals(color.color));
+	        paint.addActionListener(event -> {
+	            penColor = color.color;
+	            setEraserMode(false);
+	        });
+	        toolsPanel.add(paint);
+	    }
 
-		colorSelect.addActionListener(event -> {
-			PenColor selectedColor = (PenColor) colorSelect.getSelectedItem();
-			if (selectedColor != null) {
-				penColor = selectedColor.color;
-			}
-		});
-		toolsPanel.add(new JLabel("색상"));
-		toolsPanel.add(colorSelect);
+	    JToggleButton eraser = createToolButton("지우개", "eraser.png");
+	    selection.add(eraser);
+	    eraser.setSelected(eraserMode);
+	    eraser.addActionListener(event -> setEraserMode(true));
+	    toolsPanel.add(eraser);
 
-		JComboBox<Integer> widthSelect = new JComboBox<>(new Integer[] { 2, 4, 8 });
-		widthSelect.addActionListener(event -> {
-			Integer width = (Integer) widthSelect.getSelectedItem();
-			if (width != null) {
-				penWidth = width;
-			}
-		});
-		toolsPanel.add(new JLabel("선 굵기 (px)"));
-		toolsPanel.add(widthSelect);
+	    widthSelect = new JComboBox<>();
+	    widthSelect.setPreferredSize(new Dimension(58, 32));
+	    widthSelect.setToolTipText("선 굵기");
+	    widthSelect.setRenderer(new DefaultListCellRenderer() {
+	        @Override
+	        public Component getListCellRendererComponent(JList<?> list, Object value,
+	                int index, boolean selected, boolean focused) {
+	            return super.getListCellRendererComponent(list,
+	                    value == null ? "" : value + " px", index, selected, focused);
+	        }
+	    });
+	    updateWidthOptions();
+	    widthSelect.addActionListener(event -> {
+	        if (!eraserMode && widthSelect.getSelectedItem() instanceof Integer width) {
+	            penWidth = width;
+	        }
+	    });
+	    toolsPanel.add(new JLabel("굵기"));
+	    toolsPanel.add(widthSelect);
 
-		JToggleButton eraserButton = new JToggleButton("지우개");
-		eraserButton.addActionListener(event -> eraserMode = eraserButton.isSelected());
-		toolsPanel.add(eraserButton);
+	    JButton clearButton = new JButton("전체 지우기");
+	    clearButton.setUI(new BasicButtonUI());
+	    clearButton.setPreferredSize(new Dimension(82, 32));
+	    clearButton.setOpaque(true);
+	    clearButton.setBackground(new Color(0xF4FAFF));
+	    clearButton.setBorder(BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true));
+	    clearButton.addActionListener(event -> {
+	        if (drawingAllowed) {
+	            clearAction.run();
+	        }
+	    });
+	    toolsPanel.add(clearButton);
 
-		JButton clearButton = new JButton("전체 지우기");
-		clearButton.addActionListener(event -> {
-		    if (drawingAllowed) {
-		        clearAction.run();
-		    }
-		});
-		toolsPanel.add(clearButton);
+	    toolsPanel.addComponentListener(new ComponentAdapter() {
+	        @Override
+	        public void componentResized(ComponentEvent event) {
+	            resizeToolButtons((JPanel) event.getComponent());
+	        }
+	    });
+	    
+	    updateToolsEnabled();
+	    return toolsPanel;
+	}
 
-		return toolsPanel;
+	private void setEraserMode(boolean enabled) {
+	    if (eraserMode != enabled) {
+	        eraserMode = enabled;
+	        updateWidthOptions();
+	    }
+	}
+
+	private void updateWidthOptions() {
+	    Integer[] values = eraserMode ? new Integer[] {16} : new Integer[] {2, 4, 8};
+	    DefaultComboBoxModel<Integer> model = new DefaultComboBoxModel<>(values);
+	    model.setSelectedItem(eraserMode ? 16 : penWidth);
+	    widthSelect.setModel(model);
+	    widthSelect.setEnabled(drawingAllowed && !eraserMode);
+	}
+
+	private void updateToolsEnabled() {
+	    if (toolsPanel == null) {
+	        return;
+	    }
+	    for (Component tool : toolsPanel.getComponents()) {
+	        tool.setEnabled(drawingAllowed);
+	    }
+	    widthSelect.setEnabled(drawingAllowed && !eraserMode);
+	}
+
+	private static JToggleButton createToolButton(String label, String file) {
+	    JToggleButton button = new JToggleButton(label);
+	    button.setUI(new BasicToggleButtonUI());
+	    button.setPreferredSize(new Dimension(32, 32));
+	    button.setOpaque(true);
+	    button.setToolTipText(label);
+	    button.getAccessibleContext().setAccessibleName(label);
+
+	    URL url = DrawingPanel.class.getResource("/images/" + file);
+	    if (url != null) {
+	        Image image = new ImageIcon(url).getImage();
+	        button.setIcon(createScaledToolIcon(button, image, 1f));
+
+	        Icon faded = createScaledToolIcon(button, image, 0.45f);
+	        button.setDisabledIcon(faded);
+	        button.setDisabledSelectedIcon(faded);
+	        button.setText(null);
+	    }
+
+	    button.addItemListener(event -> updateToolBorder(button));
+	    button.addPropertyChangeListener("enabled", event -> updateToolBorder(button));
+	    updateToolBorder(button);
+	    return button;
+	}
+	
+	private static void resizeToolButtons(JPanel panel) {
+	    Insets insets = panel.getInsets();
+	    FlowLayout layout = (FlowLayout) panel.getLayout();
+	    int room = panel.getWidth() - insets.left - insets.right
+	            - (panel.getComponentCount() + 1) * layout.getHgap();
+
+	    int iconCount = 0;
+	    for (Component tool : panel.getComponents()) {
+	        if (tool instanceof JToggleButton) {
+	            iconCount++;
+	        } else {
+	            room -= tool.getPreferredSize().width;
+	        }
+	    }
+	    if (iconCount == 0) {
+	        return;
+	    }
+
+	    int size = Math.clamp(room / iconCount, 28, 52);
+	    boolean changed = false;
+	    for (Component tool : panel.getComponents()) {
+	        Dimension current = tool.getPreferredSize();
+	        int width = tool instanceof JToggleButton ? size : current.width;
+	        if ((tool instanceof JToggleButton || tool instanceof JButton || tool instanceof JComboBox<?>)
+	                && (current.width != width || current.height != size)) {
+	            tool.setPreferredSize(new Dimension(width, size));
+	            changed = true;
+	        }
+	    }
+	    if (changed) {
+	        panel.revalidate();
+	        panel.repaint();
+	    }
+	}
+
+	private static Icon createScaledToolIcon(JToggleButton button, Image image, float opacity) {
+	    return new Icon() {
+	        @Override
+	        public int getIconWidth() {
+	            return button.getPreferredSize().width - 4;
+	        }
+
+	        @Override
+	        public int getIconHeight() {
+	            return getIconWidth();
+	        }
+
+	        @Override
+	        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+	            Graphics2D g = (Graphics2D) graphics.create();
+	            try {
+	                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+	                        RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+	                g.setComposite(AlphaComposite.SrcOver.derive(opacity));
+	                g.drawImage(image, x, y, getIconWidth(), getIconHeight(), component);
+	            } finally {
+	                g.dispose();
+	            }
+	        }
+	    };
+	}
+
+	private static void updateToolBorder(JToggleButton button) {
+	    boolean selected = button.isEnabled() && button.isSelected();
+	    Color line = selected ? Color.BLACK : new Color(0xBFD8EC);
+	    int thickness = selected ? 3 : 1;
+	    int padding = 3 - thickness;
+	    button.setBorder(BorderFactory.createCompoundBorder(
+	            BorderFactory.createLineBorder(line, thickness, true),
+	            BorderFactory.createEmptyBorder(padding, padding, padding, padding)));
+	    button.setBackground(selected ? new Color(0xE4F3FF) : new Color(0xF4FAFF));
 	}
 
 	public static void main(String[] args) {
