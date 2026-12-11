@@ -563,6 +563,7 @@ public class ClientMain {
 								    SwingUtilities.invokeLater(() -> {
 								        if (frame.getContentPane() instanceof GameRoomPanel gameRoom
 								                && gameRoom.isLeaveRoomPending()) {
+								        	gameRoom.resetReferenceImage();
 								        	audio.playLobbyMusic();
 								            frame.setContentPane(lobbyPanel);
 								            frame.setTitle("낙서한판 대기실 - " + nickname);
