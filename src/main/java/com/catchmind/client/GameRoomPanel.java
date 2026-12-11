@@ -60,6 +60,7 @@ public class GameRoomPanel extends JPanel {
 	private Runnable leaveRoomAction;
 	private boolean leaveRoomPending;
 	private final String localNickname;
+	private final JLabel roomModeLabel = new JLabel("기본전");
 	private final JTable playerTable;
 	private final JLabel roundLabel;
 	private final JLabel wordLabel;
@@ -462,6 +463,14 @@ public class GameRoomPanel extends JPanel {
 	    muteButton.setEnabled(false);
 	    JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
 	    actions.setOpaque(false);
+	    roomModeLabel.setFont(roomModeLabel.getFont().deriveFont(Font.BOLD, 13f));
+	    roomModeLabel.setForeground(new Color(0x155A9F));
+	    roomModeLabel.setOpaque(true);
+	    roomModeLabel.setBackground(new Color(0xF0F8FF));
+	    roomModeLabel.setBorder(BorderFactory.createCompoundBorder(
+	            BorderFactory.createLineBorder(new Color(0xBFD8EC), 1, true),
+	            BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+	    actions.add(roomModeLabel);
 	    actions.add(nickname);
 	    actions.add(muteButton);
 
@@ -471,6 +480,10 @@ public class GameRoomPanel extends JPanel {
 	    header.add(title, BorderLayout.WEST);
 	    header.add(actions, BorderLayout.EAST);
 	    return header;
+	}
+	
+	void setRoomMode(String modeName) {
+	    roomModeLabel.setText(modeName);
 	}
 
 	private static JPanel createStatusCell(String caption, JLabel value, int preferredWidth) {
