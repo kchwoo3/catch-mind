@@ -34,6 +34,7 @@ import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -44,11 +45,54 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
 public class ClientMain {
-	private record RoomInfo(String id, String name) {
-		@Override
-		public String toString() {
-			return name;
-		}
+	private enum RoomMode {
+	    NORMAL("기본전"),
+	    SPEED("스피드전"),
+	    THEME("테마전");
+
+	    private final String label;
+
+	    RoomMode(String label) {
+	        this.label = label;
+	    }
+
+	    @Override
+	    public String toString() {
+	        return label;
+	    }
+	}
+
+	private record RoomInfo(String id, String name, RoomMode mode) {
+	    @Override
+	    public String toString() {
+	        return name + "  ·  " + mode;
+	    }
+	}
+
+	private static RoomMode readRoomMode(String modeCode, String themeCode) {
+	    return switch (modeCode) {
+	        case "NORMAL" -> "NONE".equals(themeCode) ? RoomMode.NORMAL : null;
+	        case "SPEED" -> "NONE".equals(themeCode) ? RoomMode.SPEED : null;
+	        case "THEME" -> !themeCode.isBlank() && !"NONE".equals(themeCode) ? RoomMode.THEME : null;
+	        default -> null;
+	    };
+	}
+
+	private static RoomInfo[] readRoomList(String[] parts) {
+	    if ((parts.length - 1) % 4 != 0) {
+	        return null;
+	    }
+
+	    List<RoomInfo> rooms = new ArrayList<>();
+	    for (int index = 1; index < parts.length; index += 4) {
+	        String id = parts[index];
+	        String name = parts[index + 1];
+	        RoomMode mode = readRoomMode(parts[index + 2], parts[index + 3]);
+	        if (!id.isBlank() && !name.isBlank() && mode != null) {
+	            rooms.add(new RoomInfo(id, name, mode));
+	        }
+	    }
+	    return rooms.toArray(RoomInfo[]::new);
 	}
 
 	private static void handleGameRoomMessage(GameRoomPanel gameRoom, String[] parts) {
@@ -370,12 +414,23 @@ public class ClientMain {
 								JButton createRoomButton = new JButton("방 만들기");
 
 								createRoomButton.addActionListener(createEvent -> {
-									String input = JOptionPane.showInputDialog(frame, "방 제목을 입력하세요.");
-									if (input == null) {
-										return;
+									JTextField roomNameField = new JTextField(18);
+									JComboBox<RoomMode> modeSelect = new JComboBox<>(RoomMode.values());
+									modeSelect.setSelectedItem(RoomMode.NORMAL);
+
+									JPanel createForm = new JPanel(new GridLayout(0, 1, 0, 6));
+									createForm.add(new JLabel("방 제목"));
+									createForm.add(roomNameField);
+									createForm.add(new JLabel("게임 모드"));
+									createForm.add(modeSelect);
+
+									int result = JOptionPane.showConfirmDialog(frame, createForm,
+									        "방 만들기", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+									if (result != JOptionPane.OK_OPTION) {
+									    return;
 									}
 
-									String roomName = input.strip();
+									String roomName = roomNameField.getText().strip();
 									if (roomName.isEmpty()) {
 										JOptionPane.showMessageDialog(frame, "방 제목을 입력하세요.");
 										return;
@@ -386,7 +441,14 @@ public class ClientMain {
 										return;
 									}
 
-									String request = "CREATE_ROOM|" + roomName;
+									RoomMode mode = (RoomMode) modeSelect.getSelectedItem();
+									if (mode == RoomMode.THEME) {
+									    JOptionPane.showMessageDialog(frame,
+									            "테마전은 주제 선택 기능이 연결된 뒤 만들 수 있습니다.");
+									    return;
+									}
+
+									String request = "CREATE_ROOM|" + roomName + "|" + mode.name() + "|NONE";
 									System.out.println("방 생성 요청 = " + request);
 									new Thread(() -> {
 										try {
@@ -505,6 +567,8 @@ public class ClientMain {
 									case "GAME_IN_PROGRESS" -> "이미 게임이 진행 중입니다.";
 									case "NOT_IN_ROOM" -> "게임방에 입장한 상태에서 시작할 수 있습니다.";
 									case "UNKNOWN_COMMAND" -> "현재 서버에서 게임 시작 요청을 처리하지 못했습니다.";
+									case "INVALID_GAME_MODE" -> "지원하지 않는 게임 모드입니다.";
+									case "INVALID_THEME" -> "선택한 모드에 맞는 테마를 지정해 주세요.";
 									case "ROOM_FULL" -> "게임방의 정원이 찼습니다.";
 									case "ROOM_NOT_FOUND" -> "입장할 게임방을 찾을 수 없습니다.";
 									default -> null;
@@ -518,6 +582,10 @@ public class ClientMain {
 												} else {
 												    gameRoom.showStartGameFailure(message);
 												}
+											} else if ("INVALID_GAME_MODE".equals(errorCode)
+											        || "INVALID_THEME".equals(errorCode)) {
+											    JOptionPane.showMessageDialog(frame, message, "방 생성 실패",
+											            JOptionPane.WARNING_MESSAGE);
 											} else if ("ROOM_FULL".equals(errorCode)
 													|| "ROOM_NOT_FOUND".equals(errorCode)
 													|| "GAME_IN_PROGRESS".equals(errorCode)) {
@@ -573,11 +641,20 @@ public class ClientMain {
 								    continue;
 								}
 								boolean enteringRoom = "ROOM_CREATED".equals(parts[0]) || "JOIN_OK".equals(parts[0]);
-								if (enteringRoom && parts.length == 2 && !parts[1].isBlank()) {
-									String roomId = parts[1];
+								if (enteringRoom) {
+								    if (parts.length != 4 || parts[1].isBlank()) {
+								        continue;
+								    }
 
-									SwingUtilities.invokeLater(() -> {
-										GameRoomPanel gameRoom = new GameRoomPanel(roomId, nickname);
+								    String roomId = parts[1];
+								    RoomMode mode = readRoomMode(parts[2], parts[3]);
+								    if (mode == null) {
+								        continue;
+								    }
+
+								    SwingUtilities.invokeLater(() -> {
+								        GameRoomPanel gameRoom = new GameRoomPanel(roomId, nickname);
+								        gameRoom.setRoomMode(mode.toString());
 										gameRoom.setGameAudio(audio);
 
 										Function<String, CompletableFuture<Void>> sendRoomCommand = command -> {
@@ -630,16 +707,13 @@ public class ClientMain {
 									continue;
 								}
 
-								if (!"ROOMS".equals(parts[0]) || parts.length % 2 == 0) {
-									continue;
+								if (!"ROOMS".equals(parts[0])) {
+								    continue;
 								}
 
-								RoomInfo[] rooms = new RoomInfo[(parts.length - 1) / 2];
-
-								for (int i = 0; i < rooms.length; i++) {
-									String id = parts[i * 2 + 1];
-									String name = parts[i * 2 + 2];
-									rooms[i] = new RoomInfo(id, name);
+								RoomInfo[] rooms = readRoomList(parts);
+								if (rooms == null) {
+								    continue;
 								}
 
 								SwingUtilities.invokeLater(() -> {
