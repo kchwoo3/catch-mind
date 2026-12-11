@@ -13,7 +13,6 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
-import java.awt.Insets;
 import java.awt.image.BufferedImage;
 import java.awt.Point;
 import java.awt.RenderingHints;
@@ -31,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -46,6 +46,7 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.plaf.basic.BasicButtonUI;
+import javax.swing.plaf.basic.BasicToggleButtonUI;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
@@ -140,8 +141,10 @@ public class GameRoomPanel extends JPanel {
 		statusPanel.add(createStatusCell("라운드", roundLabel, 105), cell);
 		cell.weightx = 2.4;
 		JPanel wordCell = createStatusCell("제시어", wordLabel, 182);
-		referenceButton.setFont(referenceButton.getFont().deriveFont(11f));
-		referenceButton.setMargin(new Insets(1, 6, 1, 6));
+		styleRoomButton(referenceButton, false);
+		int referenceButtonWidth =
+		        referenceButton.getFontMetrics(referenceButton.getFont()).stringWidth("참고 사진 숨기기");
+		referenceButton.setPreferredSize(new Dimension(referenceButtonWidth + 20, 28));
 		referenceButton.setVisible(false);
 		wordCell.add(referenceButton, BorderLayout.EAST);
 		statusPanel.add(wordCell, cell);
@@ -372,8 +375,10 @@ public class GameRoomPanel extends JPanel {
 	    playerTable.setDefaultRenderer(Object.class, renderer);
 	}
 
-	private static void styleRoomButton(JButton button, boolean primary) {
-	    button.setUI(new BasicButtonUI());
+	private static void styleRoomButton(AbstractButton button, boolean primary) {
+	    button.setUI(button instanceof JToggleButton
+	            ? new BasicToggleButtonUI()
+	            : new BasicButtonUI());
 	    button.setOpaque(true);
 	    button.setPreferredSize(new Dimension(88, 28));
 	    button.setFont(button.getFont().deriveFont(Font.BOLD, 13f));
@@ -381,13 +386,16 @@ public class GameRoomPanel extends JPanel {
 
 	    Runnable applyColors = () -> {
 	        if (button.isEnabled()) {
-	            button.setBackground(primary ? new Color(0x155A9F) : Color.WHITE);
-	            button.setForeground(primary ? Color.WHITE : new Color(0x163959));
+	            boolean highlighted = primary || button.isSelected();
+	            button.setBackground(highlighted ? new Color(0x155A9F) : Color.WHITE);
+	            button.setForeground(highlighted ? Color.WHITE : new Color(0x163959));
 	        } else {
 	            button.setBackground(new Color(0xEEF5FA));
 	            button.setForeground(new Color(0x688198));
 	        }
 	    };
+
+	    button.addItemListener(event -> applyColors.run());
 	    button.addPropertyChangeListener("enabled", event -> applyColors.run());
 	    applyColors.run();
 	}
