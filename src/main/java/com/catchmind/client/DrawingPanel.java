@@ -18,9 +18,8 @@ import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.net.URL;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -67,8 +66,10 @@ public class DrawingPanel extends JPanel {
 
 	record Segment(Point from, Point to, Color color, int width) {
 	}
-
-	private final List<Segment> segments = new ArrayList<>();
+	
+	private final BufferedImage inkLayer =
+	        new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+	private BufferedImage referenceImage;
 	private Point previousPoint;
 	private boolean drawingStroke;
 	private Color penColor = Color.BLACK;
@@ -144,33 +145,39 @@ public class DrawingPanel extends JPanel {
 
 	@Override
 	protected void paintComponent(Graphics graphics) {
-		super.paintComponent(graphics);
+	    super.paintComponent(graphics);
 
-		Rectangle2D bounds = getCanvasBounds();
-		if (bounds.isEmpty()) {
-			return;
-		}
+	    Rectangle2D bounds = getCanvasBounds();
+	    if (bounds.isEmpty()) {
+	        return;
+	    }
 
-		Graphics2D pen = (Graphics2D) graphics.create();
-		try {
-			pen.clip(bounds);
-			pen.translate(bounds.getX(), bounds.getY());
+	    Graphics2D canvas = (Graphics2D) graphics.create();
+	    try {
+	        canvas.clip(bounds);
+	        canvas.translate(bounds.getX(), bounds.getY());
 
-			double scaleX = Math.max(1.0, bounds.getWidth() - 1) / (CANVAS_WIDTH - 1);
-			double scaleY = Math.max(1.0, bounds.getHeight() - 1) / (CANVAS_HEIGHT - 1);
-			pen.scale(scaleX, scaleY);
+	        double scaleX = Math.max(1.0, bounds.getWidth() - 1) / (CANVAS_WIDTH - 1);
+	        double scaleY = Math.max(1.0, bounds.getHeight() - 1) / (CANVAS_HEIGHT - 1);
+	        canvas.scale(scaleX, scaleY);
+	        canvas.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+	                RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 
-			for (Segment segment : segments) {
-				pen.setColor(segment.color());
-				pen.setStroke(new BasicStroke(segment.width(), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+	        if (referenceImage != null) {
+	            canvas.setComposite(AlphaComposite.SrcOver.derive(0.30f));
+	            canvas.drawImage(referenceImage, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, null);
+	            canvas.setComposite(AlphaComposite.SrcOver);
+	        }
 
-				Point from = segment.from();
-				Point to = segment.to();
-				pen.drawLine(from.x, from.y, to.x, to.y);
-			}
-		} finally {
-			pen.dispose();
-		}
+	        canvas.drawImage(inkLayer, 0, 0, null);
+	    } finally {
+	        canvas.dispose();
+	    }
+	}
+
+	void setReferenceImage(BufferedImage image) {
+	    referenceImage = image;
+	    repaint();
 	}
 
 	void setDrawingAllowed(boolean drawingAllowed) {
@@ -186,12 +193,35 @@ public class DrawingPanel extends JPanel {
 	}
 
 	void addSegment(Segment segment) {
-	    segments.add(segment);
+	    Graphics2D ink = inkLayer.createGraphics();
+	    try {
+	        ink.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+	                RenderingHints.VALUE_ANTIALIAS_ON);
+	        if (segment.width() == 16 && Color.WHITE.equals(segment.color())) {
+	            ink.setComposite(AlphaComposite.Clear);
+	        } else {
+	            ink.setColor(segment.color());
+	        }
+
+	        ink.setStroke(new BasicStroke(segment.width(),
+	                BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+	        Point from = segment.from();
+	        Point to = segment.to();
+	        ink.drawLine(from.x, from.y, to.x, to.y);
+	    } finally {
+	        ink.dispose();
+	    }
 	    repaint();
 	}
 
 	void clearSegments() {
-	    segments.clear();
+	    Graphics2D ink = inkLayer.createGraphics();
+	    try {
+	        ink.setComposite(AlphaComposite.Clear);
+	        ink.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+	    } finally {
+	        ink.dispose();
+	    }
 	    repaint();
 	}
 
