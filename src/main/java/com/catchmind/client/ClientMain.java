@@ -8,6 +8,7 @@ import java.awt.Font;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
+import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.BufferedReader;
@@ -62,18 +63,58 @@ public class ClientMain {
 	    }
 	}
 
-	private record RoomInfo(String id, String name, RoomMode mode) {
+	private enum RoomTheme {
+	    FOOD("음식"),
+	    ANIMAL("동물"),
+	    OBJECT("사물"),
+	    VEHICLE("탈것"),
+	    SPACE("우주"),
+	    NATURE("자연"),
+	    SPORTS("스포츠"),
+	    INSTRUMENT("악기"),
+	    JOB("직업"),
+	    CHARACTER("캐릭터");
+
+	    private final String label;
+
+	    RoomTheme(String label) {
+	        this.label = label;
+	    }
+
+	    static RoomTheme fromCode(String code) {
+	        for (RoomTheme theme : values()) {
+	            if (theme.name().equals(code)) {
+	                return theme;
+	            }
+	        }
+	        return null;
+	    }
+
 	    @Override
 	    public String toString() {
-	        return name + "  ·  " + mode;
+	        return label;
 	    }
 	}
 
-	private static RoomMode readRoomMode(String modeCode, String themeCode) {
+	private record RoomSettings(RoomMode mode, RoomTheme theme) {
+	    String displayName() {
+	        return theme == null ? mode.toString() : mode + " · " + theme;
+	    }
+	}
+
+	private record RoomInfo(String id, String name, RoomSettings settings) {
+	    @Override
+	    public String toString() {
+	        return name + "  ·  " + settings.displayName();
+	    }
+	}
+
+	private static RoomSettings readRoomSettings(String modeCode, String themeCode) {
+	    RoomTheme theme = RoomTheme.fromCode(themeCode);
 	    return switch (modeCode) {
-	        case "NORMAL" -> "NONE".equals(themeCode) ? RoomMode.NORMAL : null;
-	        case "SPEED" -> "NONE".equals(themeCode) ? RoomMode.SPEED : null;
-	        case "THEME" -> !themeCode.isBlank() && !"NONE".equals(themeCode) ? RoomMode.THEME : null;
+	        case "NORMAL" -> "NONE".equals(themeCode) ? new RoomSettings(RoomMode.NORMAL, null) : null;
+	        case "SPEED" -> "NONE".equals(themeCode) ? new RoomSettings(RoomMode.SPEED, null) : null;
+	        case "THEME" -> theme != null ? new RoomSettings(RoomMode.THEME, theme) : null;
 	        default -> null;
 	    };
 	}
@@ -87,9 +128,9 @@ public class ClientMain {
 	    for (int index = 1; index < parts.length; index += 4) {
 	        String id = parts[index];
 	        String name = parts[index + 1];
-	        RoomMode mode = readRoomMode(parts[index + 2], parts[index + 3]);
-	        if (!id.isBlank() && !name.isBlank() && mode != null) {
-	            rooms.add(new RoomInfo(id, name, mode));
+	        RoomSettings settings = readRoomSettings(parts[index + 2], parts[index + 3]);
+	        if (!id.isBlank() && !name.isBlank() && settings != null) {
+	            rooms.add(new RoomInfo(id, name, settings));
 	        }
 	    }
 	    return rooms.toArray(RoomInfo[]::new);
@@ -418,11 +459,30 @@ public class ClientMain {
 									JComboBox<RoomMode> modeSelect = new JComboBox<>(RoomMode.values());
 									modeSelect.setSelectedItem(RoomMode.NORMAL);
 
-									JPanel createForm = new JPanel(new GridLayout(0, 1, 0, 6));
-									createForm.add(new JLabel("방 제목"));
-									createForm.add(roomNameField);
-									createForm.add(new JLabel("게임 모드"));
-									createForm.add(modeSelect);
+									JComboBox<RoomTheme> themeSelect = new JComboBox<>(RoomTheme.values());
+
+									JPanel modeFields = new JPanel(new GridLayout(0, 1, 0, 6));
+									modeFields.add(new JLabel("방 제목"));
+									modeFields.add(roomNameField);
+									modeFields.add(new JLabel("게임 모드"));
+									modeFields.add(modeSelect);
+
+									JPanel themeFields = new JPanel(new GridLayout(0, 1, 0, 6));
+									themeFields.add(new JLabel("테마전 주제"));
+									themeFields.add(themeSelect);
+									themeFields.setVisible(false);
+
+									JPanel createForm = new JPanel(new BorderLayout(0, 8));
+									createForm.add(modeFields, BorderLayout.NORTH);
+									createForm.add(themeFields, BorderLayout.SOUTH);
+
+									modeSelect.addActionListener(modeEvent -> {
+									    themeFields.setVisible(modeSelect.getSelectedItem() == RoomMode.THEME);
+									    Window dialog = SwingUtilities.getWindowAncestor(createForm);
+									    if (dialog != null) {
+									        dialog.pack();
+									    }
+									});
 
 									int result = JOptionPane.showConfirmDialog(frame, createForm,
 									        "방 만들기", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
@@ -442,13 +502,9 @@ public class ClientMain {
 									}
 
 									RoomMode mode = (RoomMode) modeSelect.getSelectedItem();
-									if (mode == RoomMode.THEME) {
-									    JOptionPane.showMessageDialog(frame,
-									            "테마전은 주제 선택 기능이 연결된 뒤 만들 수 있습니다.");
-									    return;
-									}
-
-									String request = "CREATE_ROOM|" + roomName + "|" + mode.name() + "|NONE";
+									RoomTheme theme = (RoomTheme) themeSelect.getSelectedItem();
+									String themeCode = mode == RoomMode.THEME ? theme.name() : "NONE";
+									String request = "CREATE_ROOM|" + roomName + "|" + mode.name() + "|" + themeCode;
 									System.out.println("방 생성 요청 = " + request);
 									new Thread(() -> {
 										try {
@@ -647,14 +703,14 @@ public class ClientMain {
 								    }
 
 								    String roomId = parts[1];
-								    RoomMode mode = readRoomMode(parts[2], parts[3]);
-								    if (mode == null) {
+								    RoomSettings settings = readRoomSettings(parts[2], parts[3]);
+								    if (settings == null) {
 								        continue;
 								    }
 
 								    SwingUtilities.invokeLater(() -> {
 								        GameRoomPanel gameRoom = new GameRoomPanel(roomId, nickname);
-								        gameRoom.setRoomMode(mode.toString());
+								        gameRoom.setRoomMode(settings.displayName());
 										gameRoom.setGameAudio(audio);
 
 										Function<String, CompletableFuture<Void>> sendRoomCommand = command -> {
