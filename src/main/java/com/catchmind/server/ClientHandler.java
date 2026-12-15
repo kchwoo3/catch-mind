@@ -7,6 +7,7 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Set;
 
 public class ClientHandler implements Runnable {
@@ -102,40 +103,7 @@ public class ClientHandler implements Runnable {
                 sendMessage(roomManager.buildRoomsMessage());
             }
 
-            case "CREATE_ROOM" -> {
-                if (this.nickname == null) {
-                    sendMessage("ERROR|NOT_LOGGED_IN");
-                    return;
-                }
-                if (tokens.length < 2 || tokens[1].isBlank()) {
-                    sendMessage("ERROR|INVALID_ROOM_NAME");
-                    return;
-                }
-                if (this.currentRoomId != -1) {
-                    sendMessage("ERROR|ALREADY_IN_ROOM");
-                    return;
-                }
-
-                String roomName = tokens[1].trim();
-                if (roomName.contains("|") || roomName.contains("\n") || roomName.contains("\r")) {
-                    sendMessage("ERROR|INVALID_ROOM_NAME");
-                    return;
-                }
-
-                Room created = roomManager.createRoom(roomName, this);
-                this.currentRoomId = created.getRoomId();
-
-                sendMessage("ROOM_CREATED|" + created.getRoomId());
-                sessionManager.broadcastLobbyUsers();
-                sessionManager.broadcastRoomsToLobby(roomManager.buildRoomsMessage());
-
-                created.broadcast(created.buildPlayersMessage());
-                created.broadcast(created.buildScoresMessage());
-
-                if (serverGui != null) {
-                    serverGui.appendLog(nickname + "님이 방 생성: [" + created.getRoomId() + "] " + roomName);
-                }
-            }
+            case "CREATE_ROOM" -> handleCreateRoom(message);
 
             case "JOIN_ROOM" -> {
                 if (this.nickname == null) {
@@ -225,6 +193,76 @@ public class ClientHandler implements Runnable {
             case "CLEAR" -> handleClear(message);
 
             default -> sendMessage("ERROR|UNKNOWN_COMMAND");
+        }
+    }
+
+    private void handleCreateRoom(String message) {
+        if (this.nickname == null) {
+            sendMessage("ERROR|NOT_LOGGED_IN");
+            return;
+        }
+        if (this.currentRoomId != -1) {
+            sendMessage("ERROR|ALREADY_IN_ROOM");
+            return;
+        }
+
+        // CREATE_ROOM|<방 이름>|<모드>|<테마>
+        String[] parts = message.split("\\|", -1);
+        if (parts.length != 4) {
+            sendMessage("ERROR|INVALID_ROOM_NAME");
+            return;
+        }
+
+        String roomName = parts[1].trim();
+        if (roomName.isEmpty() || roomName.contains("\n") || roomName.contains("\r")) {
+            sendMessage("ERROR|INVALID_ROOM_NAME");
+            return;
+        }
+
+        String modeToken = parts[2].trim().toUpperCase(Locale.ROOT);
+        Room.GameMode gameMode;
+        try {
+            gameMode = Room.GameMode.valueOf(modeToken);
+        } catch (IllegalArgumentException e) {
+            sendMessage("ERROR|INVALID_GAME_MODE");
+            return;
+        }
+
+        String rawTheme = parts[3].trim();
+        String normalizedTheme;
+        if (gameMode == Room.GameMode.NORMAL || gameMode == Room.GameMode.SPEED) {
+            if (!"NONE".equalsIgnoreCase(rawTheme)) {
+                sendMessage("ERROR|INVALID_THEME");
+                return;
+            }
+            normalizedTheme = "NONE";
+        } else {
+            if (rawTheme.isEmpty() || "NONE".equalsIgnoreCase(rawTheme)) {
+                sendMessage("ERROR|INVALID_THEME");
+                return;
+            }
+            var parsedTheme = WordBank.Theme.fromCode(rawTheme);
+            if (parsedTheme.isEmpty()) {
+                sendMessage("ERROR|INVALID_THEME");
+                return;
+            }
+            normalizedTheme = parsedTheme.get().name();
+        }
+
+        Room created = roomManager.createRoom(roomName, gameMode, normalizedTheme, this);
+        this.currentRoomId = created.getRoomId();
+
+        // 게임방 내부 메시지(PLAYERS, SCORES)보다 ROOM_CREATED를 먼저 전송
+        sendMessage("ROOM_CREATED|" + created.getRoomId() + "|" + created.getGameMode().name() + "|" + created.getTheme());
+        sessionManager.broadcastLobbyUsers();
+        sessionManager.broadcastRoomsToLobby(roomManager.buildRoomsMessage());
+
+        created.broadcast(created.buildPlayersMessage());
+        created.broadcast(created.buildScoresMessage());
+
+        if (serverGui != null) {
+            serverGui.appendLog(nickname + "님이 방 생성: [" + created.getRoomId() + "] " + roomName
+                    + " (" + created.getGameMode().name() + "/" + created.getTheme() + ")");
         }
     }
 
