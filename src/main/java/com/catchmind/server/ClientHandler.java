@@ -208,7 +208,7 @@ public class ClientHandler implements Runnable {
 
         // CREATE_ROOM|<방 이름>|<모드>|<테마>
         String[] parts = message.split("\\|", -1);
-        if (parts.length != 4) {
+        if (parts.length < 2) {
             sendMessage("ERROR|INVALID_ROOM_NAME");
             return;
         }
@@ -219,12 +219,27 @@ public class ClientHandler implements Runnable {
             return;
         }
 
+        if (parts.length < 3) {
+            sendMessage("ERROR|INVALID_GAME_MODE");
+            return;
+        }
+
         String modeToken = parts[2].trim().toUpperCase(Locale.ROOT);
         Room.GameMode gameMode;
         try {
             gameMode = Room.GameMode.valueOf(modeToken);
         } catch (IllegalArgumentException e) {
             sendMessage("ERROR|INVALID_GAME_MODE");
+            return;
+        }
+
+        if (parts.length < 4) {
+            sendMessage("ERROR|INVALID_THEME");
+            return;
+        }
+
+        if (parts.length > 4) {
+            sendMessage("ERROR|INVALID_THEME");
             return;
         }
 
