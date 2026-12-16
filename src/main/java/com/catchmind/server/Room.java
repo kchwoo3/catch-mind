@@ -11,6 +11,7 @@ import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+/** 한 게임방의 참가자, 라운드 진행과 누적 점수를 관리한다. */
 public class Room {
     public static final int MAX_PLAYERS = 4;
     public static final int MIN_PLAYERS_TO_START = 3;
@@ -43,6 +44,7 @@ public class Room {
 
     private volatile boolean playing = false;
     private int currentRound = 0;
+    // 표시용 라운드 번호와 달리 재대결이나 같은 라운드 재시작 때도 새 ID를 부여한다.
     private int currentRoundId = 0;
     private int drawerIndex = -1;
     private ClientHandler currentDrawer = null;
@@ -141,6 +143,7 @@ public class Room {
         boolean wasDrawer = playing && roundActive && player.equals(currentDrawer);
         players.remove(removedIdx);
 
+        // 앞쪽 참가자가 빠져도 다음 출제자를 건너뛰지 않도록 인덱스를 한 칸 되돌린다.
         if (removedIdx <= drawerIndex) {
             drawerIndex--;
         }
@@ -157,8 +160,9 @@ public class Room {
         }
     }
 
-    // RoomManager에서 PLAYERS 및 퇴장/방장 변경 공지 전송 직후 호출하여 규약 순서를 보장
+    // RoomManager가 참가자 목록과 공지를 보낸 뒤에 호출해 점수·라운드 메시지의 순서를 맞춘다.
     public synchronized void onPlayerLeftPostNotify() {
+        // 인원 부족으로 인한 게임 종료를 출제자 퇴장 복구보다 우선한다.
         if (playing && players.size() < MIN_PLAYERS_TO_START) {
             pendingDrawerLeft = false;
             cancelGameDueToLackOfPlayers();
@@ -171,9 +175,9 @@ public class Room {
             return;
         }
 
-        // 일반 퇴장 시 현재 점수표 전송
         broadcast(buildScoresMessage());
 
+        // 미정답자가 나가면 남은 참가자만으로 정답 완료 조건을 다시 판단한다.
         if (playing && roundActive && areAllRemainingGuessersCorrect()) {
             finishRound("ALL_CORRECT");
         }
@@ -238,6 +242,7 @@ public class Room {
             return;
         }
 
+        // 출제자 퇴장으로 라운드가 취소되면 이 시점의 점수로 복원한다.
         roundStartScores.clear();
         for (ClientHandler p : players) {
             String nick = p.getNickname();
@@ -260,6 +265,7 @@ public class Room {
         broadcast("ROUND_START|" + roundId + "|" + roundNumber + "|" + drawerName + "|" + roundDuration);
         broadcast("CLEAR_NOTIFY|" + roundId);
 
+        // 출제자에게만 제시어를 보내고 나머지 참가자에게는 글자 수만 알린다.
         for (ClientHandler p : players) {
             if (p.equals(currentDrawer)) {
                 p.sendMessage("WORD|" + roundId + "|" + currentWord);
@@ -297,6 +303,7 @@ public class Room {
     }
 
     private synchronized void onTimerTick(int roundId) {
+        // 취소와 실행이 겹친 타이머가 새 라운드의 남은 시간을 줄이지 않도록 검사한다.
         if (!playing || !roundActive || currentRoundId != roundId) {
             return;
         }
@@ -314,6 +321,7 @@ public class Room {
         }
     }
 
+    // true이면 정답 처리 또는 정답 노출 방지가 끝났으므로 일반 채팅으로 전달하지 않는다.
     public synchronized boolean handleChatGuess(ClientHandler sender, String rawMessage) {
         if (!playing || !roundActive || currentWord == null || sender == null || sender.getNickname() == null) {
             return false;
@@ -370,6 +378,7 @@ public class Room {
     }
 
     private synchronized void finishRound(String reason) {
+        // 전원 정답과 시간 초과가 겹쳐도 종료 메시지와 후속 처리는 한 번만 실행한다.
         if (!roundActive) return;
         roundActive = false;
         cancelTimer();
@@ -380,6 +389,7 @@ public class Room {
 
         broadcast("ROUND_END|" + finishedRoundId + "|" + reason + "|" + currentWord);
 
+        // 마지막 라운드는 정답 공개 직후 최종 순위를 보내고 카운트다운을 생략한다.
         if (finishedRoundNum >= totalRounds) {
             completeGame();
         } else {
@@ -396,6 +406,7 @@ public class Room {
             @Override
             public void run() {
                 synchronized (Room.this) {
+                    // 유효하지 않은 작업만 취소해 새 라운드가 사용하는 타이머에 영향을 주지 않는다.
                     if (!playing || currentRoundId != finishedRoundId || players.size() < MIN_PLAYERS_TO_START) {
                         this.cancel();
                         return;
@@ -438,6 +449,7 @@ public class Room {
             @Override
             public void run() {
                 synchronized (Room.this) {
+                    // 유효하지 않은 작업만 취소해 새 라운드가 사용하는 타이머에 영향을 주지 않는다.
                     if (!playing || currentRoundId != canceledRoundId || players.size() < MIN_PLAYERS_TO_START) {
                         this.cancel();
                         return;
