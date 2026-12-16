@@ -13,6 +13,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
+import java.awt.image.BufferedImage;
 import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.event.ActionListener;
@@ -29,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -44,6 +46,7 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.plaf.basic.BasicButtonUI;
+import javax.swing.plaf.basic.BasicToggleButtonUI;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
@@ -63,6 +66,8 @@ public class GameRoomPanel extends JPanel {
 	private final JTable playerTable;
 	private final JLabel roundLabel;
 	private final JLabel wordLabel;
+	private final JToggleButton referenceButton = new JToggleButton("참고 사진 보기");
+	private BufferedImage roundReferenceImage;
 	private final JLabel timeLabel;
 	private final JProgressBar timeBar;
 	private final DrawingPanel canvasPanel;
@@ -135,7 +140,14 @@ public class GameRoomPanel extends JPanel {
 		statusPanel.add(createStatusCell("방 번호", roomValue, 76), cell);
 		statusPanel.add(createStatusCell("라운드", roundLabel, 105), cell);
 		cell.weightx = 2.4;
-		statusPanel.add(createStatusCell("제시어", wordLabel, 182), cell);
+		JPanel wordCell = createStatusCell("제시어", wordLabel, 182);
+		styleRoomButton(referenceButton, false);
+		int referenceButtonWidth =
+		        referenceButton.getFontMetrics(referenceButton.getFont()).stringWidth("참고 사진 숨기기");
+		referenceButton.setPreferredSize(new Dimension(referenceButtonWidth + 20, 28));
+		referenceButton.setVisible(false);
+		wordCell.add(referenceButton, BorderLayout.EAST);
+		statusPanel.add(wordCell, cell);
 		cell.weightx = 1.6;
 		statusPanel.add(timerCell, cell);
 
@@ -151,6 +163,12 @@ public class GameRoomPanel extends JPanel {
 
 		canvasNoticeCard = createCanvasNoticeCard();
 		canvasPanel.add(canvasNoticeCard);
+		
+		referenceButton.addActionListener(event -> {
+		    boolean visible = referenceButton.isSelected();
+		    canvasPanel.setReferenceImage(visible ? roundReferenceImage : null);
+		    referenceButton.setText(visible ? "참고 사진 숨기기" : "참고 사진 보기");
+		});
 
 		drawingTools = canvasPanel.createToolsPanel();
 
@@ -357,8 +375,10 @@ public class GameRoomPanel extends JPanel {
 	    playerTable.setDefaultRenderer(Object.class, renderer);
 	}
 
-	private static void styleRoomButton(JButton button, boolean primary) {
-	    button.setUI(new BasicButtonUI());
+	private static void styleRoomButton(AbstractButton button, boolean primary) {
+	    button.setUI(button instanceof JToggleButton
+	            ? new BasicToggleButtonUI()
+	            : new BasicButtonUI());
 	    button.setOpaque(true);
 	    button.setPreferredSize(new Dimension(88, 28));
 	    button.setFont(button.getFont().deriveFont(Font.BOLD, 13f));
@@ -366,13 +386,16 @@ public class GameRoomPanel extends JPanel {
 
 	    Runnable applyColors = () -> {
 	        if (button.isEnabled()) {
-	            button.setBackground(primary ? new Color(0x155A9F) : Color.WHITE);
-	            button.setForeground(primary ? Color.WHITE : new Color(0x163959));
+	            boolean highlighted = primary || button.isSelected();
+	            button.setBackground(highlighted ? new Color(0x155A9F) : Color.WHITE);
+	            button.setForeground(highlighted ? Color.WHITE : new Color(0x163959));
 	        } else {
 	            button.setBackground(new Color(0xEEF5FA));
 	            button.setForeground(new Color(0x688198));
 	        }
 	    };
+
+	    button.addItemListener(event -> applyColors.run());
 	    button.addPropertyChangeListener("enabled", event -> applyColors.run());
 	    applyColors.run();
 	}
@@ -623,6 +646,7 @@ public class GameRoomPanel extends JPanel {
 	
 	private void setDrawingAllowed(boolean allowed) {
 	    canvasPanel.setDrawingAllowed(allowed && !leaveRoomPending);
+	    referenceButton.setEnabled(allowed && !leaveRoomPending);
 	}
 	
 	void setDrawingSender(Consumer<String> sendCommand) {
@@ -659,6 +683,7 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	void startRound(int roundNumber, int totalRounds, String drawerNickname, int roundSeconds) {
+		resetReferenceImage();
 		clearScoreHighlights();
 		clearRoundCountdown();
 		wordLetterCount = 0;
@@ -698,6 +723,7 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	private void showRoundEnd(String answer, int transitionSeconds, boolean timedOut) {
+		resetReferenceImage();
 	    clearRoundCountdown();
 	    roundTransitionActive = transitionSeconds > 0;
 	    wordLetterCount = 0;
@@ -760,6 +786,7 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	void showRoundCancelled(int transitionSeconds) {
+		resetReferenceImage();
 		clearScoreHighlights();
 		clearRoundCountdown();
 		roundTransitionActive = transitionSeconds > 0;
@@ -779,9 +806,22 @@ public class GameRoomPanel extends JPanel {
 	}
 	
 	void showWord(String word) {
-	    if (localNickname.equals(currentDrawerNickname)) {
-	    	wordLabel.setText(word);
+	    if (!localNickname.equals(currentDrawerNickname)) {
+	        return;
 	    }
+
+	    wordLabel.setText(word);
+	    resetReferenceImage();
+	    roundReferenceImage = ReferenceImages.load(word);
+	    referenceButton.setVisible(roundReferenceImage != null);
+	}
+
+	void resetReferenceImage() {
+	    roundReferenceImage = null;
+	    referenceButton.setSelected(false);
+	    referenceButton.setText("참고 사진 보기");
+	    referenceButton.setVisible(false);
+	    canvasPanel.setReferenceImage(null);
 	}
 
 	void showWordLength(int letterCount) {
@@ -896,6 +936,7 @@ public class GameRoomPanel extends JPanel {
 	}
 
 	private void returnToWaiting() {
+		resetReferenceImage();
 		clearScoreHighlights();
 		clearRoundCountdown();
 		wordLetterCount = 0;
