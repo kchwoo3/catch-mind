@@ -14,9 +14,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class Room {
     public static final int MAX_PLAYERS = 4;
     public static final int MIN_PLAYERS_TO_START = 3;
-    public static final int TOTAL_ROUNDS = 12;
-    public static final int ROUND_DURATION_SECONDS = 140;
-    public static final int HINT_TRIGGER_SECONDS = 40;
+
+    public static final int NORMAL_TOTAL_ROUNDS = 12;
+    public static final int NORMAL_ROUND_DURATION_SECONDS = 140;
+    public static final int NORMAL_HINT_TRIGGER_SECONDS = 40;
+
+    public static final int SPEED_TOTAL_ROUNDS = 6;
+    public static final int SPEED_ROUND_DURATION_SECONDS = 60;
+    public static final int SPEED_HINT_TRIGGER_SECONDS = 20;
+
     public static final int ROUND_TRANSITION_SECONDS = 3;
     public static final int ROUND_CANCEL_DELAY_SECONDS = 3;
 
@@ -77,6 +83,18 @@ public class Room {
 
     public String getTheme() {
         return theme;
+    }
+
+    public int getTotalRounds() {
+        return (gameMode == GameMode.SPEED) ? SPEED_TOTAL_ROUNDS : NORMAL_TOTAL_ROUNDS;
+    }
+
+    public int getRoundDurationSeconds() {
+        return (gameMode == GameMode.SPEED) ? SPEED_ROUND_DURATION_SECONDS : NORMAL_ROUND_DURATION_SECONDS;
+    }
+
+    public int getHintTriggerSeconds() {
+        return (gameMode == GameMode.SPEED) ? SPEED_HINT_TRIGGER_SECONDS : NORMAL_HINT_TRIGGER_SECONDS;
     }
 
     public boolean isPlaying() {
@@ -180,6 +198,7 @@ public class Room {
             return "ERROR|NOT_ENOUGH_PLAYERS";
         }
 
+        cancelTimer();
         playing = true;
         currentRound = 0;
         drawerIndex = -1;
@@ -191,7 +210,8 @@ public class Room {
             }
         }
 
-        broadcast("GAME_STARTED|" + TOTAL_ROUNDS);
+        int totalRounds = getTotalRounds();
+        broadcast("GAME_STARTED|" + totalRounds);
         broadcast(buildScoresMessage());
         startNextRound();
         return null;
@@ -201,7 +221,8 @@ public class Room {
         if (!playing) return;
 
         currentRound++;
-        if (currentRound > TOTAL_ROUNDS) {
+        int totalRounds = getTotalRounds();
+        if (currentRound > totalRounds) {
             completeGame();
             return;
         }
@@ -225,17 +246,18 @@ public class Room {
             }
         }
 
+        int roundDuration = getRoundDurationSeconds();
         currentRoundId = roundId;
         drawerIndex = (drawerIndex + 1) % players.size();
         currentDrawer = players.get(drawerIndex);
         currentWord = drawNextWord();
-        remainingSeconds = ROUND_DURATION_SECONDS;
+        remainingSeconds = roundDuration;
         roundActive = true;
         correctOrder.clear();
         correctNicknames.clear();
 
         String drawerName = currentDrawer.getNickname();
-        broadcast("ROUND_START|" + roundId + "|" + roundNumber + "|" + drawerName + "|" + ROUND_DURATION_SECONDS);
+        broadcast("ROUND_START|" + roundId + "|" + roundNumber + "|" + drawerName + "|" + roundDuration);
         broadcast("CLEAR_NOTIFY|" + roundId);
 
         for (ClientHandler p : players) {
@@ -282,7 +304,7 @@ public class Room {
         remainingSeconds--;
         if (remainingSeconds > 0) {
             broadcast("ROUND_TIME|" + roundId + "|" + remainingSeconds);
-            if (remainingSeconds == HINT_TRIGGER_SECONDS && currentWord != null) {
+            if (remainingSeconds == getHintTriggerSeconds() && currentWord != null) {
                 String initials = WordBank.extractInitials(currentWord);
                 broadcastExcept(currentDrawer, "ROUND_HINT|" + roundId + "|" + initials);
             }
@@ -354,10 +376,11 @@ public class Room {
 
         int finishedRoundId = currentRoundId;
         int finishedRoundNum = currentRound;
+        int totalRounds = getTotalRounds();
 
         broadcast("ROUND_END|" + finishedRoundId + "|" + reason + "|" + currentWord);
 
-        if (finishedRoundNum >= TOTAL_ROUNDS) {
+        if (finishedRoundNum >= totalRounds) {
             completeGame();
         } else {
             scheduleNextRound(finishedRoundId);
