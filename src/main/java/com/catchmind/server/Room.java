@@ -32,6 +32,7 @@ public class Room {
     private final String roomName;
     private final GameMode gameMode;
     private final String theme; // NORMAL/SPEED: "NONE", THEME: 10개 테마 코드 중 하나
+    private final WordBank wordBank = new WordBank();
     private final List<ClientHandler> players = new CopyOnWriteArrayList<>();
 
     private volatile boolean playing = false;
@@ -44,7 +45,6 @@ public class Room {
     private volatile boolean roundActive = false;
     private boolean pendingDrawerLeft = false;
 
-    private final List<String> wordPool = new ArrayList<>();
     private final Map<String, Integer> scores = new LinkedHashMap<>();
     private final Map<String, Integer> roundStartScores = new LinkedHashMap<>();
     private final List<String> correctOrder = new ArrayList<>();
@@ -191,9 +191,6 @@ public class Room {
             }
         }
 
-        wordPool.clear();
-        wordPool.addAll(WordBank.pickWords(TOTAL_ROUNDS + 1));
-
         broadcast("GAME_STARTED|" + TOTAL_ROUNDS);
         broadcast(buildScoresMessage());
         startNextRound();
@@ -254,16 +251,17 @@ public class Room {
     }
 
     private String drawNextWord() {
-        if (!wordPool.isEmpty()) {
-            return wordPool.remove(0);
+        String drawn;
+        if (gameMode == GameMode.THEME) {
+            drawn = wordBank.drawWordByThemeCode(theme);
+        } else {
+            drawn = wordBank.drawWord();
         }
-        List<String> extra = WordBank.pickWords(5);
-        for (String w : extra) {
-            if (!w.equals(currentWord)) {
-                return w;
-            }
+
+        if (drawn != null && !drawn.isBlank()) {
+            return drawn;
         }
-        return extra.isEmpty() ? "무지개" : extra.get(0);
+        return "무지개";
     }
 
     private void startRoundTimer(int roundId) {
