@@ -2,7 +2,6 @@ package com.catchmind.client;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -31,7 +30,6 @@ import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -77,9 +75,9 @@ public class DrawingPanel extends JPanel {
 	private boolean eraserMode;
 	private JPanel toolsPanel;
 	private JComboBox<Integer> widthSelect;
-	private boolean drawingAllowed = true;
-	private Consumer<Segment> strokeAction = this::addSegment;
-	private Runnable clearAction = this::clearDrawing;
+	private boolean drawingAllowed;
+	private Consumer<Segment> strokeAction;
+	private Runnable clearAction;
 
 	public DrawingPanel() {
 		setBackground(Color.WHITE);
@@ -181,7 +179,7 @@ public class DrawingPanel extends JPanel {
 	}
 
 	void setDrawingAllowed(boolean drawingAllowed) {
-		this.drawingAllowed = drawingAllowed;
+		this.drawingAllowed = drawingAllowed && strokeAction != null && clearAction != null;
 		drawingStroke = false;
 		previousPoint = null;
 		updateToolsEnabled();
@@ -422,19 +420,5 @@ public class DrawingPanel extends JPanel {
 	            BorderFactory.createLineBorder(line, thickness, true),
 	            BorderFactory.createEmptyBorder(padding, padding, padding, padding)));
 	    button.setBackground(selected ? new Color(0xE4F3FF) : new Color(0xF4FAFF));
-	}
-
-	public static void main(String[] args) {
-		SwingUtilities.invokeLater(() -> {
-			JFrame frame = new JFrame("낙서한판 - 그림판 미리보기");
-			frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-			DrawingPanel drawingPanel = new DrawingPanel();
-
-			frame.add(drawingPanel, BorderLayout.CENTER);
-			frame.add(drawingPanel.createToolsPanel(), BorderLayout.SOUTH);
-			frame.setSize(720, 480);
-			frame.setLocationRelativeTo(null);
-			frame.setVisible(true);
-		});
 	}
 }
