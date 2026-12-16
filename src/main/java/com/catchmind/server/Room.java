@@ -20,10 +20,18 @@ public class Room {
     public static final int ROUND_TRANSITION_SECONDS = 3;
     public static final int ROUND_CANCEL_DELAY_SECONDS = 3;
 
+    public enum GameMode {
+        NORMAL,
+        SPEED,
+        THEME
+    }
+
     private record PlayerScore(String nickname, int score) {}
 
     private final int roomId;
     private final String roomName;
+    private final GameMode gameMode;
+    private final String theme; // NORMAL/SPEED: "NONE", THEME: 10개 테마 코드 중 하나
     private final List<ClientHandler> players = new CopyOnWriteArrayList<>();
 
     private volatile boolean playing = false;
@@ -45,8 +53,14 @@ public class Room {
     private Timer gameTimer;
 
     public Room(int roomId, String roomName) {
+        this(roomId, roomName, GameMode.NORMAL, "NONE");
+    }
+
+    public Room(int roomId, String roomName, GameMode gameMode, String theme) {
         this.roomId = roomId;
         this.roomName = roomName;
+        this.gameMode = (gameMode != null) ? gameMode : GameMode.NORMAL;
+        this.theme = (theme != null && !theme.isBlank()) ? theme : "NONE";
     }
 
     public int getRoomId() {
@@ -55,6 +69,14 @@ public class Room {
 
     public String getRoomName() {
         return roomName;
+    }
+
+    public GameMode getGameMode() {
+        return gameMode;
+    }
+
+    public String getTheme() {
+        return theme;
     }
 
     public boolean isPlaying() {
@@ -160,7 +182,6 @@ public class Room {
 
         playing = true;
         currentRound = 0;
-        // 재대결 시에도 클라이언트가 ROUND_START를 무시하지 않도록 currentRoundId는 유지
         drawerIndex = -1;
         pendingDrawerLeft = false;
         scores.clear();
@@ -199,7 +220,6 @@ public class Room {
             return;
         }
 
-        // 라운드 시작 전 점수 백업 (출제자 퇴장 시 복원용)
         roundStartScores.clear();
         for (ClientHandler p : players) {
             String nick = p.getNickname();
@@ -375,7 +395,6 @@ public class Room {
         roundActive = false;
         cancelTimer();
 
-        // 해당 라운드에서 오른 점수 복원
         scores.clear();
         for (ClientHandler p : players) {
             String nick = p.getNickname();

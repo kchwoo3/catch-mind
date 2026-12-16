@@ -15,9 +15,9 @@ public class RoomManager {
     private final Map<Integer, Room> rooms = new ConcurrentHashMap<>();
     private final AtomicInteger nextRoomId = new AtomicInteger(1);
 
-    public Room createRoom(String roomName, ClientHandler host) {
+    public Room createRoom(String roomName, Room.GameMode gameMode, String theme, ClientHandler host) {
         int id = nextRoomId.getAndIncrement();
-        Room room = new Room(id, roomName);
+        Room room = new Room(id, roomName, gameMode, theme);
         room.addPlayer(host);
         rooms.put(id, room);
         return room;
@@ -39,7 +39,7 @@ public class RoomManager {
 
             room.addPlayer(player);
             player.setCurrentRoomId(roomId);
-            player.sendMessage("JOIN_OK|" + roomId);
+            player.sendMessage("JOIN_OK|" + roomId + "|" + room.getGameMode().name() + "|" + room.getTheme());
 
             room.broadcast(room.buildPlayersMessage());
             room.broadcast(room.buildScoresMessage());
@@ -68,11 +68,7 @@ public class RoomManager {
                     room.broadcast("CHAT_NOTIFY|" + newHost.getNickname() + "님이 새로운 방장이 되었습니다.");
                 }
 
-                // [수정 완료] 퇴장 직후 중복으로 전송되던 room.broadcast(room.buildScoresMessage()); 삭제됨
-                
                 room.broadcast("CHAT_NOTIFY|" + player.getNickname() + "님이 퇴장했습니다.");
-                
-                // 이후 onPlayerLeftPostNotify()에서 상황에 맞는 점수표가 한 번만 전송됨
                 room.onPlayerLeftPostNotify();
             }
         }
@@ -92,7 +88,10 @@ public class RoomManager {
         }
         StringBuilder sb = new StringBuilder("ROOMS");
         for (Room room : rooms.values()) {
-            sb.append("|").append(room.getRoomId()).append("|").append(room.getRoomName());
+            sb.append("|").append(room.getRoomId())
+              .append("|").append(room.getRoomName())
+              .append("|").append(room.getGameMode().name())
+              .append("|").append(room.getTheme());
         }
         return sb.toString();
     }
