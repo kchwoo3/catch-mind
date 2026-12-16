@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/** 게임방을 등록하고 참가자 입퇴장과 방 목록 메시지를 관리한다. */
 public class RoomManager {
     public enum JoinResult {
         SUCCESS,
@@ -29,6 +30,7 @@ public class RoomManager {
             return JoinResult.ROOM_NOT_FOUND;
         }
 
+        // 진행 상태와 정원을 확인한 뒤 참가자를 추가하는 전체 과정을 같은 잠금으로 묶는다.
         synchronized (room) {
             if (room.isPlaying()) {
                 return JoinResult.GAME_IN_PROGRESS;
@@ -39,6 +41,7 @@ public class RoomManager {
 
             room.addPlayer(player);
             player.setCurrentRoomId(roomId);
+            // 입장자의 게임방 화면이 명단과 점수 메시지보다 먼저 준비되도록 응답한다.
             player.sendMessage("JOIN_OK|" + roomId + "|" + room.getGameMode().name() + "|" + room.getTheme());
 
             room.broadcast(room.buildPlayersMessage());
@@ -73,6 +76,7 @@ public class RoomManager {
             }
         }
 
+        // 마지막 참가자가 나가면 목록에서 방을 제거해 다음 조회에 빈방이 남지 않게 한다.
         if (becameEmpty) {
             rooms.remove(roomId);
         }
@@ -82,6 +86,7 @@ public class RoomManager {
         return rooms.get(roomId);
     }
 
+    // ROOMS에는 방마다 ID, 제목, 모드, 테마를 같은 순서로 기록한다.
     public String buildRoomsMessage() {
         if (rooms.isEmpty()) {
             return "ROOMS";

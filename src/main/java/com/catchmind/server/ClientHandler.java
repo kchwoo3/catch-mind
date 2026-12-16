@@ -10,9 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 
+/** TCP 연결 하나의 메시지를 읽고 세션·게임방 처리로 전달한다. */
 public class ClientHandler implements Runnable {
     private static final RoomManager roomManager = new RoomManager();
 
+    // 화면 크기와 무관하게 클라이언트와 서버가 같은 800×500 논리 좌표계를 사용한다.
     private static final int CANVAS_MAX_X = 799;
     private static final int CANVAS_MAX_Y = 499;
     private static final Set<String> ALLOWED_COLORS = Set.of(
@@ -46,6 +48,7 @@ public class ClientHandler implements Runnable {
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
 
+            // TCP 스트림에서 줄바꿈으로 애플리케이션 메시지의 경계를 구분한다.
             String line;
             while ((line = in.readLine()) != null) {
                 System.out.println("[Recv from " + (nickname != null ? nickname : socket.getRemoteSocketAddress()) + "] " + line);
@@ -61,6 +64,7 @@ public class ClientHandler implements Runnable {
     private void handleMessage(String message) {
         if (message.isEmpty()) return;
 
+        // 명령만 먼저 분리해 채팅 본문에 포함된 |는 그대로 보존한다.
         String[] tokens = message.split("\\|", 2);
         String command = tokens[0];
 
@@ -206,7 +210,7 @@ public class ClientHandler implements Runnable {
             return;
         }
 
-        // CREATE_ROOM|<방 이름>|<모드>|<테마>
+        // 끝의 빈 필드까지 보존해 테마가 비어 있는 요청도 검증한다.
         String[] parts = message.split("\\|", -1);
         if (parts.length < 2) {
             sendMessage("ERROR|INVALID_ROOM_NAME");
@@ -265,9 +269,10 @@ public class ClientHandler implements Runnable {
         }
 
         Room created = roomManager.createRoom(roomName, gameMode, normalizedTheme, this);
+        // 로비 목록을 갱신하기 전에 생성자를 게임방 소속으로 바꾼다.
         this.currentRoomId = created.getRoomId();
 
-        // 게임방 내부 메시지(PLAYERS, SCORES)보다 ROOM_CREATED를 먼저 전송
+        // 생성자의 클라이언트가 게임방 화면을 만든 뒤 명단과 점수를 받도록 먼저 응답한다.
         sendMessage("ROOM_CREATED|" + created.getRoomId() + "|" + created.getGameMode().name() + "|" + created.getTheme());
         sessionManager.broadcastLobbyUsers();
         sessionManager.broadcastRoomsToLobby(roomManager.buildRoomsMessage());
@@ -329,6 +334,7 @@ public class ClientHandler implements Runnable {
             return;
         }
 
+        // 펜은 지정 색상과 굵기만 허용하고, 지우개는 흰색 16픽셀 조합으로 구분한다.
         boolean validPen = ALLOWED_COLORS.contains(color) && ALLOWED_PEN_WIDTHS.contains(width);
         boolean validEraser = ERASER_COLOR.equals(color) && width == ERASER_WIDTH;
         if (!validPen && !validEraser) {
@@ -399,6 +405,7 @@ public class ClientHandler implements Runnable {
         this.currentRoomId = currentRoomId;
     }
 
+    // 명시적인 퇴장 요청 없이 연결이 끊겨도 finally에서 세션과 방 상태를 정리한다.
     private void cleanup() {
         int prevRoomId = this.currentRoomId;
         this.currentRoomId = -1;

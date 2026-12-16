@@ -4,10 +4,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/** 닉네임을 현재 접속에 연결하고 대기실 목록을 갱신한다. */
 public class SessionManager {
     private final Map<String, ClientHandler> activeSessions = new ConcurrentHashMap<>();
     private final AtomicInteger idGenerator = new AtomicInteger(1);
 
+    // 중복 확인과 등록을 묶어 같은 닉네임의 동시 로그인 요청을 직렬화한다.
     public synchronized int registerUser(String nickname, ClientHandler handler) {
         if (nickname == null || nickname.isBlank() || activeSessions.containsKey(nickname)) {
             return -1;
@@ -30,7 +32,7 @@ public class SessionManager {
         }
     }
 
-    // 대기실 우측 접속자 목록 갱신 (LOBBY_USERS|닉네임1|닉네임2...)
+    // 게임방에 입장하지 않은 세션만 대기실 목록에 포함하고 전송 대상으로 삼는다.
     public void broadcastLobbyUsers() {
         StringBuilder sb = new StringBuilder("LOBBY_USERS");
         for (ClientHandler client : activeSessions.values()) {
@@ -46,7 +48,6 @@ public class SessionManager {
         }
     }
 
-    // 대기실에 있는 모든 유저에게 최신 방 목록 전송
     public void broadcastRoomsToLobby(String roomsMessage) {
         for (ClientHandler client : activeSessions.values()) {
             if (client.getCurrentRoomId() == -1) {

@@ -8,6 +8,7 @@ import java.net.Socket;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
+/** 서버 제어 창을 띄우고 새 TCP 연결마다 담당 스레드를 시작한다. */
 public class ServerMain extends JFrame {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -25,7 +26,6 @@ public class ServerMain extends JFrame {
         setLocationRelativeTo(null);
         setLayout(new BorderLayout(10, 10));
 
-        // 1. 상단/중앙 로그 출력 영역
         logArea = new JTextArea();
         logArea.setEditable(false);
         logArea.setFont(new Font("SansSerif", Font.PLAIN, 14));
@@ -33,7 +33,6 @@ public class ServerMain extends JFrame {
         scrollPane.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
         add(scrollPane, BorderLayout.CENTER);
 
-        // 2. 하단 포트 입력 및 시작 버튼 영역
         JPanel bottomPanel = new JPanel();
         bottomPanel.setLayout(new BoxLayout(bottomPanel, BoxLayout.Y_AXIS));
         bottomPanel.setBorder(BorderFactory.createEmptyBorder(5, 10, 10, 10));
@@ -62,7 +61,6 @@ public class ServerMain extends JFrame {
 
         add(bottomPanel, BorderLayout.SOUTH);
 
-        // 3. Server Start 버튼 이벤트
         startButton.addActionListener(e -> startServer());
     }
 
@@ -78,7 +76,6 @@ public class ServerMain extends JFrame {
             return;
         }
 
-        // UI 상태 변경 (입력칸 및 버튼 비활성화)
         portField.setEditable(false);
         portField.setEnabled(false);
         startButton.setEnabled(false);
@@ -109,8 +106,9 @@ public class ServerMain extends JFrame {
         acceptThread.start();
     }
 
-    // 스레드 안전하게 로그창에 [HH:mm] 형식으로 출력
+    // 연결 처리 스레드에서 요청해도 로그창 갱신은 Swing 이벤트 스레드에서 수행한다.
     public void appendLog(String message) {
+        // UI 큐에서 실제로 표시되기 전, 로그를 요청한 시각을 기록한다.
         String time = LocalTime.now().format(TIME_FMT);
         SwingUtilities.invokeLater(() -> {
             logArea.append("[" + time + "] " + message + "\n");
