@@ -193,6 +193,7 @@ public class WordBank {
         Deque<String> deck = themeDecks.computeIfAbsent(theme, k -> new ArrayDeque<>());
         if (deck.isEmpty()) {
             refillThemeDeck(theme);
+            deck = themeDecks.get(theme);
         }
 
         String word = deck.pollFirst();
@@ -241,13 +242,14 @@ public class WordBank {
         if (word == null || word.isEmpty()) {
             return "";
         }
-        StringBuilder sb = new StringBuilder(word.length());
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < word.length(); i++) {
             char ch = word.charAt(i);
             if (ch >= 0xAC00 && ch <= 0xD7A3) {
-                int unicodeIndex = ch - 0xAC00;
-                int chosungIndex = unicodeIndex / (21 * 28);
-                sb.append(CHOSUNG[chosungIndex]);
+                int index = (ch - 0xAC00) / (21 * 28);
+                sb.append(CHOSUNG[index]);
+            } else if (!Character.isWhitespace(ch)) {
+                sb.append(ch);
             }
         }
         return sb.toString();
