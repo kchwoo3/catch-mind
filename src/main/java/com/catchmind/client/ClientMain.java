@@ -110,6 +110,7 @@ public class ClientMain {
 	}
 
 	private static RoomSettings readRoomSettings(String modeCode, String themeCode) {
+	    // 기본전·스피드전의 테마 값은 NONE이고, 테마전에는 등록된 테마 코드가 필요하다.
 	    RoomTheme theme = RoomTheme.fromCode(themeCode);
 	    return switch (modeCode) {
 	        case "NORMAL" -> "NONE".equals(themeCode) ? new RoomSettings(RoomMode.NORMAL, null) : null;
@@ -120,6 +121,7 @@ public class ClientMain {
 	}
 
 	private static RoomInfo[] readRoomList(String[] parts) {
+	    // ROOMS는 방 ID·이름·모드·테마를 네 필드씩 반복한다. 필드가 없으면 빈 방 목록이다.
 	    if ((parts.length - 1) % 4 != 0) {
 	        return null;
 	    }
@@ -171,6 +173,7 @@ public class ClientMain {
 			return;
 		}
 		
+		// 종료·취소 후에는 출제자 정보가 지워지므로 카운트다운을 진행 중 라운드 검사보다 먼저 처리한다.
 		if ("ROUND_COUNTDOWN".equals(type)) {
 		    gameRoom.handleRoundCountdown(roundId, Integer.parseInt(parts[2]));
 		    return;
@@ -248,6 +251,7 @@ public class ClientMain {
 			return;
 		}
 
+		// 정상 종료 응답은 닉네임·최종 점수·순위가 한 묶음이며, 순위는 서버가 결정한다.
 		List<GameRoomPanel.FinalStanding> standings = new ArrayList<>();
 		for (int index = 2; index < parts.length; index += 3) {
 			standings.add(new GameRoomPanel.FinalStanding(parts[index], Integer.parseInt(parts[index + 1]),
@@ -564,12 +568,14 @@ public class ClientMain {
 							writer.write("LIST_ROOMS\n");
 							writer.flush();
 
+							// 로그인 이후에는 대기실에 새 메시지가 없는 동안에도 연결을 유지한다.
 							socket.setSoTimeout(0);
 
 							String roomResponse;
 							while ((roomResponse = reader.readLine()) != null) {
 								System.out.println("서버 메시지 = " + roomResponse);
 								if (roomResponse.startsWith("CHAT|")) {
+									// 본문에 들어 있는 |도 채팅 내용으로 남도록 메시지 이름과 닉네임까지만 분리한다.
 									String[] chat = roomResponse.split("\\|", 3);
 
 									if (chat.length == 3) {
@@ -658,6 +664,7 @@ public class ClientMain {
 								default -> false;
 								};
 
+								// 화면을 갱신하는 Swing 스레드에서 현재 게임방이 열려 있는지 다시 확인한다.
 								if (gameRoomMessage) {
 									SwingUtilities.invokeLater(() -> {
 										if (frame.getContentPane() instanceof GameRoomPanel gameRoom) {
@@ -677,12 +684,14 @@ public class ClientMain {
 
 									continue;
 								}
+								// 서버가 대기실 접속자 전체를 보내므로 받을 때마다 기존 목록을 교체한다.
 								if ("LOBBY_USERS".equals(parts[0])) {
 									String[] users = Arrays.copyOfRange(parts, 1, parts.length);
 
 									SwingUtilities.invokeLater(() -> lobbyUserList.setListData(users));
 									continue;
 								}
+								// 퇴장 성공 응답을 받으면 로그인 연결을 유지한 채 기존 대기실 화면으로 돌아간다.
 								if ("LEAVE_OK".equals(parts[0]) && parts.length == 1) {
 								    SwingUtilities.invokeLater(() -> {
 								        if (frame.getContentPane() instanceof GameRoomPanel gameRoom
@@ -697,6 +706,7 @@ public class ClientMain {
 								    });
 								    continue;
 								}
+								// 서버는 방 생성·입장 응답을 PLAYERS와 SCORES보다 먼저 보내 해당 화면을 준비할 수 있게 한다.
 								boolean enteringRoom = "ROOM_CREATED".equals(parts[0]) || "JOIN_OK".equals(parts[0]);
 								if (enteringRoom) {
 								    if (parts.length != 4 || parts[1].isBlank()) {
@@ -714,6 +724,7 @@ public class ClientMain {
 								        gameRoom.setRoomMode(settings.displayName());
 										gameRoom.setGameAudio(audio);
 
+										// 게임방 요청을 한 스레드에서 순서대로 써 여러 명령의 내용이 소켓에서 섞이지 않게 한다.
 										Function<String, CompletableFuture<Void>> sendRoomCommand = command -> {
 											try {
 												return CompletableFuture.runAsync(() -> {

@@ -29,6 +29,7 @@ import javax.swing.plaf.basic.BasicToggleButtonUI;
 final class GameAudio implements AutoCloseable {
 	private static final ImageIcon SOUND_ON_ICON = loadSoundIcon("sound-on.png");
 	private static final ImageIcon SOUND_OFF_ICON = loadSoundIcon("sound-off.png");
+    // 음원 파일을 열고 재생하는 작업을 한 스레드에서 순서대로 처리해 Swing 화면이 멈추지 않게 한다.
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "game-audio");
         thread.setDaemon(true);
@@ -63,6 +64,7 @@ final class GameAudio implements AutoCloseable {
             updateMuteButton(button);
         });
 
+        // 대기실처럼 다시 표시되는 화면의 버튼도 마지막 음소거 상태를 반영한다.
         button.addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
                 updateMuteButton(button);
@@ -167,6 +169,7 @@ final class GameAudio implements AutoCloseable {
 
     private void selectBackground(String file) {
         submit(() -> {
+            // 음소거 중에도 현재 화면의 배경음악을 기억해, 음소거를 풀면 해당 음악을 재생한다.
             backgroundFile = file;
             updateBackground();
         });

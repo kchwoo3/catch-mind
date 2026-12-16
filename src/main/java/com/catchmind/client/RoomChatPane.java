@@ -32,6 +32,7 @@ final class RoomChatPane extends JTextPane {
                     case "content":
                         return new LabelView(element) {
                             @Override
+                            // 공백 없는 긴 채팅이 채팅창의 최소 너비를 늘리지 않도록 가로 제약을 푼다.
                             public float getMinimumSpan(int axis) {
                                 return axis == View.X_AXIS ? 0 : super.getMinimumSpan(axis);
                             }
@@ -40,6 +41,7 @@ final class RoomChatPane extends JTextPane {
                         return new ParagraphView(element) {
                             @Override
                             public void paint(Graphics graphics, Shape allocation) {
+                                // 시스템 알림과 정답 메시지는 줄바꿈된 부분까지 한 문단으로 묶어 배경을 그린다.
                                 Color background = (Color) getAttributes().getAttribute(ROW_BACKGROUND);
                                 if (background != null) {
                                     Rectangle row = allocation.getBounds();

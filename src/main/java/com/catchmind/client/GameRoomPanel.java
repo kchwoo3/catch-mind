@@ -246,6 +246,7 @@ public class GameRoomPanel extends JPanel {
 		    chatSendButton.setEnabled(false);
 		    chatInput.setEditable(false);
 
+		    // 같은 메시지의 중복 전송을 막고, 소켓 쓰기에 실패하면 다시 보낼 수 있도록 입력값을 남긴다.
 		    chatSender.apply(body).whenComplete((result, error) -> {
 		        SwingUtilities.invokeLater(() -> {
 		            if (error == null) {
@@ -519,6 +520,7 @@ public class GameRoomPanel extends JPanel {
 		    entry.getValue().timer().stop();
 		    return true;
 		});
+	    // PLAYERS에는 닉네임만 오므로 참가자 목록을 다시 만들 때 기존 점수를 닉네임으로 찾아 유지한다.
 	    Map<String, Integer> currentScores = new HashMap<>();
 
 	    for (int row = 0; row < playerTable.getRowCount(); row++) {
@@ -575,6 +577,7 @@ public class GameRoomPanel extends JPanel {
 	    }
 	}
 
+	// 퇴장 응답을 기다리는 동안 방 나가기·게임 시작·그리기 입력을 잠근다.
 	private void setLeaveRoomPending(boolean pending) {
 	    leaveRoomPending = pending;
 	    leaveRoomButton.setEnabled(leaveRoomAction != null && !pending);
@@ -612,6 +615,7 @@ public class GameRoomPanel extends JPanel {
 	    updateStartButton();
 	}
 
+	// 게임 모드에 따른 총 라운드 수는 서버의 GAME_STARTED 응답에 맞춘다.
 	void handleGameStarted(int totalRounds) {
 	    this.totalRounds = totalRounds;
 	    startGamePending = false;
@@ -645,6 +649,7 @@ public class GameRoomPanel extends JPanel {
 	    referenceButton.setEnabled(allowed && !leaveRoomPending);
 	}
 	
+	// 출제자 화면도 서버의 DRAW_NOTIFY 또는 CLEAR_NOTIFY를 받은 뒤에 그림을 갱신한다.
 	void setDrawingSender(Consumer<String> sendCommand) {
 	    canvasPanel.setDrawingActions(segment -> {
 	        String color = String.format("#%06X", segment.color().getRGB() & 0xFFFFFF);
@@ -664,6 +669,7 @@ public class GameRoomPanel extends JPanel {
 	    canvasPanel.clearSegments();
 	}
 	
+	// 출제자 퇴장으로 같은 회차를 다시 시작할 때도 서버는 새 ID를 보내므로 ID로 중복 시작을 거른다.
 	void handleRoundStart(int roundId, int roundNumber, String drawerNickname, int roundSeconds) {
 	    if (waitingForGame || roundId <= currentRoundId || roundNumber < 1
 	            || roundNumber > totalRounds || drawerNickname.isBlank() || roundSeconds <= 0) {
@@ -710,6 +716,7 @@ public class GameRoomPanel extends JPanel {
 	}
 
 	void handleRoundEnd(String reason, String answer) {
+	    // 마지막 라운드가 끝나면 다음 라운드 카운트다운 없이 서버의 최종 결과를 기다린다.
 	    int transitionSeconds = currentRoundNumber == totalRounds ? 0 : 3;
 	    showRoundEnd(answer, transitionSeconds, "TIMEOUT".equals(reason));
 	}
@@ -806,6 +813,7 @@ public class GameRoomPanel extends JPanel {
 
 	    wordLabel.setText(word);
 	    resetReferenceImage();
+	    // 출제자의 제시어를 키로 클라이언트에 포함된 참고 사진을 찾는다.
 	    roundReferenceImage = ReferenceImages.load(word);
 	    referenceButton.setVisible(roundReferenceImage != null);
 	}
@@ -840,6 +848,7 @@ public class GameRoomPanel extends JPanel {
 	    timeLabel.setText(timeBar.getValue() + "초");
 	}
 	
+	// CORRECT_NOTIFY의 획득 점수는 잠깐 강조하고, 참가자 표의 누적 점수는 SCORES로 갱신한다.
 	void showCorrectAnswer(String nickname, int rank, int earnedPoints) {
 		if (audio != null) {
 		    audio.playCorrect();

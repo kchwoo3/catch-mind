@@ -105,6 +105,7 @@ public class DrawingPanel extends JPanel {
 					strokeAction.accept(new Segment(previousPoint, currentPoint, strokeColor, strokeWidth));
 				}
 
+				// 그림판 밖에서는 이전 좌표를 비워, 안으로 돌아올 때 끊어진 구간이 직선으로 이어지지 않게 한다.
 				previousPoint = currentPoint;
 			}
 
@@ -134,6 +135,7 @@ public class DrawingPanel extends JPanel {
 	        return null;
 	    }
 
+	    // 창 크기와 관계없이 서버와 공유하는 좌표 범위 x=0~799, y=0~499로 변환한다.
 	    double width = Math.max(1.0, bounds.getWidth() - 1);
 	    double height = Math.max(1.0, bounds.getHeight() - 1);
 	    int x = (int) Math.round((panelPoint.x - bounds.getX()) * (CANVAS_WIDTH - 1) / width);
@@ -161,6 +163,7 @@ public class DrawingPanel extends JPanel {
 	        canvas.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
 	                RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 
+	        // 참고 사진을 먼저 표시하고, 별도로 보관한 선을 그 위에 올려 사진을 숨겨도 선이 남게 한다.
 	        if (referenceImage != null) {
 	            canvas.setComposite(AlphaComposite.SrcOver.derive(0.30f));
 	            canvas.drawImage(referenceImage, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, null);
@@ -195,6 +198,7 @@ public class DrawingPanel extends JPanel {
 	    try {
 	        ink.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
 	                RenderingHints.VALUE_ANTIALIAS_ON);
+	        // 서버 규약의 흰색 16px는 지우개다. 선 레이어만 투명하게 지워 아래 참고 사진이 보이게 한다.
 	        if (segment.width() == 16 && Color.WHITE.equals(segment.color())) {
 	            ink.setComposite(AlphaComposite.Clear);
 	        } else {
@@ -212,6 +216,7 @@ public class DrawingPanel extends JPanel {
 	    repaint();
 	}
 
+	// 전체 지우기는 선 레이어만 비워 켜 둔 참고 사진을 유지한다.
 	void clearSegments() {
 	    Graphics2D ink = inkLayer.createGraphics();
 	    try {
@@ -367,6 +372,7 @@ public class DrawingPanel extends JPanel {
 	        return;
 	    }
 
+	    // 굵기 선택과 전체 지우기 버튼의 너비를 먼저 확보하고 남은 공간을 아이콘 버튼에 나눈다.
 	    int size = Math.clamp(room / iconCount, 28, 52);
 	    boolean changed = false;
 	    for (Component tool : panel.getComponents()) {
