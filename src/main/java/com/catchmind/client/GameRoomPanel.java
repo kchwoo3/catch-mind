@@ -13,16 +13,12 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
-import java.awt.image.BufferedImage;
 import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.event.ActionListener;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
 import java.net.URL;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +30,6 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -46,8 +41,8 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.plaf.basic.BasicButtonUI;
-import javax.swing.plaf.basic.BasicToggleButtonUI;
 import javax.swing.plaf.basic.BasicProgressBarUI;
+import javax.swing.plaf.basic.BasicToggleButtonUI;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
@@ -77,7 +72,6 @@ public class GameRoomPanel extends JPanel {
 	private final JLabel roundCountdownLabel = new JLabel("", JLabel.CENTER);
 	private final JPanel canvasNoticeCard;
 	private boolean roundTransitionActive;
-	private int roundCountdownSeconds;
 	private final Timer gameStartNoticeTimer =
 			new Timer(1500, event -> hideCanvasNotice());
 	private final JPanel drawingTools;
@@ -90,22 +84,13 @@ public class GameRoomPanel extends JPanel {
 	private int wordLetterCount;
 	private String lastRoundAnswer = "—";
 	private Runnable startGameAction;
-	private Function<String, CompletableFuture<Void>> chatSender = body -> {
-	    System.out.println("CHAT|" + body);
-	    return CompletableFuture.completedFuture(null);
-	};
+	private Function<String, CompletableFuture<Void>> chatSender;
 
 	void setChatSender(Function<String, CompletableFuture<Void>> chatSender) {
 	    this.chatSender = chatSender;
 	}
 
 	public GameRoomPanel(String roomId, String localNickname) {
-		this(roomId, "—", 0, new Object[0][0], localNickname);
-	    setDrawingAllowed(false);
-	}
-
-	private GameRoomPanel(String roomId, String roundText, int remainingSeconds,
-	        Object[][] players, String localNickname) {
 	    super(new BorderLayout(10, 10));
 	    gameStartNoticeTimer.setRepeats(false);
 	    this.localNickname = localNickname;
@@ -113,9 +98,9 @@ public class GameRoomPanel extends JPanel {
 		setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
 		JLabel roomValue = new JLabel(roomId);
-		roundLabel = new JLabel(roundText);
+		roundLabel = new JLabel("—");
 		wordLabel = new JLabel("—");
-		timeLabel = new JLabel(remainingSeconds == 0 ? "—" : remainingSeconds + "초");
+		timeLabel = new JLabel("—");
 
 		timeBar = new JProgressBar();
 		timeBar.setUI(new BasicProgressBarUI());
@@ -123,7 +108,7 @@ public class GameRoomPanel extends JPanel {
 		timeBar.setPreferredSize(new Dimension(0, 5));
 		timeBar.setBackground(new Color(0xE1EDF8));
 		timeBar.setForeground(new Color(0x2A84CF));
-		timeBar.setValue(remainingSeconds);
+		timeBar.setValue(0);
 
 		JPanel timerCell = createStatusCell("남은 시간", timeLabel, 132);
 		timerCell.add(timeBar, BorderLayout.SOUTH);
@@ -181,12 +166,9 @@ public class GameRoomPanel extends JPanel {
 		add(drawingArea, BorderLayout.CENTER);
 
 		String[] columns = { "닉네임", "점수", "역할" };
-		playerTable = new JTable(new DefaultTableModel(players, columns));
+		playerTable = new JTable(new DefaultTableModel(columns, 0));
 		stylePlayerTable();
 
-		if (playerTable.getRowCount() > 0) {
-		    playerTable.setValueAt("방장", 0, 2);
-		}
 
 		JLabel playersTitle = new JLabel("참가자 목록");
 		playersTitle.setFont(playersTitle.getFont().deriveFont(Font.BOLD, 16f));
@@ -256,7 +238,7 @@ public class GameRoomPanel extends JPanel {
 
 		ActionListener sendChat = event -> {
 		    String body = chatInput.getText().strip();
-		    if (leaveRoomPending || body.isEmpty() || !chatSendButton.isEnabled()) {
+		    if (chatSender == null || leaveRoomPending || body.isEmpty() || !chatSendButton.isEnabled()) {
 		        return;
 		    }
 
@@ -308,6 +290,7 @@ public class GameRoomPanel extends JPanel {
 		leaveRoomButton.addActionListener(event -> requestLeaveRoom());
 
 		add(sidePanel, BorderLayout.EAST);
+		setDrawingAllowed(false);
 	}
 	
 	private void stylePlayerTable() {
@@ -771,14 +754,12 @@ public class GameRoomPanel extends JPanel {
 	        return;
 	    }
 
-	    roundCountdownSeconds = seconds;
 	    roundCountdownLabel.setText(seconds + "초");
 	    roundCountdownLabel.setVisible(true);
 	}
 
 	private void clearRoundCountdown() {
 	    roundTransitionActive = false;
-	    roundCountdownSeconds = 0;
 	    roundCountdownLabel.setText("");
 	    roundCountdownLabel.setVisible(false);
 	}
@@ -972,261 +953,5 @@ public class GameRoomPanel extends JPanel {
 
 	void appendSystemMessage(String body) {
 	    chatHistory.appendSystem(body);
-	}
-	
-	private List<FinalStanding> buildPreviewStandings() {
-	    List<FinalStanding> orderedScores = new ArrayList<>();
-
-	    for (int row = 0; row < playerTable.getRowCount(); row++) {
-	        String nickname = (String) playerTable.getValueAt(row, 0);
-	        int score = (Integer) playerTable.getValueAt(row, 1);
-	        orderedScores.add(new FinalStanding(nickname, score, 0));
-	    }
-
-	    orderedScores.sort(Comparator.comparingInt(FinalStanding::score).reversed());
-
-	    List<FinalStanding> standings = new ArrayList<>();
-	    int rank = 1;
-
-	    for (int index = 0; index < orderedScores.size(); index++) {
-	        FinalStanding player = orderedScores.get(index);
-	        if (index > 0 && player.score() != orderedScores.get(index - 1).score()) {
-	            rank = index + 1;
-	        }
-	        standings.add(new FinalStanding(player.nickname(), player.score(), rank));
-	    }
-
-	    return standings;
-	}
-
-	public static void main(String[] args) {
-		SwingUtilities.invokeLater(() -> {
-			JFrame frame = new JFrame("낙서한판 - 게임방 미리보기");
-			frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-			Object[][] samplePlayers = {
-				    { "그림왕", 0 },
-				    { "스케치왕", 0 },
-				    { "그림친구", 0 },
-				    { "낙서왕", 0 }
-				};
-
-				String[] roleOptions = { "방장", "일반 참가자" };
-				int selectedRole = JOptionPane.showOptionDialog(
-				        null, "미리보기에서 확인할 역할을 선택하세요.", "게임방 미리보기",
-				        JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
-				        null, roleOptions, roleOptions[0]);
-
-				if (selectedRole == JOptionPane.CLOSED_OPTION) {
-				    frame.dispose();
-				    return;
-				}
-
-				String previewNickname = selectedRole == 0 ? "그림왕" : "그림친구";
-				GameRoomPanel previewRoom =
-				        new GameRoomPanel("1", "—", 0, samplePlayers, previewNickname);
-				previewRoom.appendChatMessage("그림왕", "안녕하세요!");
-				previewRoom.appendChatMessage("스케치왕", "반가워요!");
-				GameAudio previewAudio = new GameAudio();
-				previewRoom.setGameAudio(previewAudio);
-				previewAudio.playLobbyMusic();
-				previewRoom.setDrawingAllowed(false);
-				
-				int totalRounds = 12;
-				int roundSeconds = 140;
-				List<String> previewWords = List.of(
-				        "해바라기", "소방차", "아이스크림", "자전거", "비행기", "강아지", "무지개",
-				        "눈사람", "우산", "카메라", "냉장고", "붕어빵", "시계");
-
-				String hintPreviewWord = "사과";
-				
-				JButton previewAbortButton = new JButton("인원 부족 종료 미리보기");
-				previewAbortButton.setEnabled(false);
-
-				Timer previewTransitionTimer = new Timer(1000, null);
-
-				Timer previewTimer = new Timer(1000, event -> {
-				    Timer countdown = (Timer) event.getSource();
-				    int roundNumber = previewRoom.currentRoundNumber;
-				    int remainingSeconds = previewRoom.timeBar.getValue() - 1;
-				    previewRoom.updateRemainingTime(remainingSeconds);
-				    
-				    if (remainingSeconds == 40 && hintPreviewWord.equals(event.getActionCommand())) {
-				        previewRoom.showWordHint("ㅅㄱ");
-				    }
-
-				    boolean allCorrect = roundNumber == 1 && remainingSeconds == 131;
-
-				    if (roundNumber == 1) {
-				        if (remainingSeconds == 137) {
-				            previewRoom.showCorrectAnswer("스케치왕", 1, 100);
-				            previewRoom.updateScores(Map.of("그림왕", 20, "스케치왕", 100));
-				        } else if (remainingSeconds == 134) {
-				            previewRoom.showCorrectAnswer("그림친구", 2, 80);
-				            previewRoom.updateScores(Map.of("그림왕", 40, "스케치왕", 100, "그림친구", 80));
-				        } else if (allCorrect) {
-				            previewRoom.showCorrectAnswer("낙서왕", 3, 60);
-				            previewRoom.updateScores(Map.of("그림왕", 60, "스케치왕", 100, "그림친구", 80, "낙서왕", 60));
-				        }
-				    } else if (roundNumber == 2 && "스케치왕".equals(previewRoom.currentDrawerNickname)) {
-				        if (remainingSeconds == 137) {
-				            previewRoom.showCorrectAnswer("그림왕", 1, 100);
-				            previewRoom.updateScores(Map.of("그림왕", 160, "스케치왕", 120, "그림친구", 80, "낙서왕", 60));
-				        } else if (remainingSeconds == 134) {
-				            countdown.stop();
-				            DefaultTableModel playerModel = (DefaultTableModel) previewRoom.playerTable.getModel();
-				            playerModel.removeRow(1);
-
-				            previewRoom.showRoundCancelled(3);
-				            previewRoom.updateScores(Map.of("그림왕", 60, "그림친구", 80, "낙서왕", 60));
-				            previewTransitionTimer.setActionCommand("retry");
-				            previewRoom.showRoundCountdown(3);
-				            previewTransitionTimer.restart();
-				            return;
-				        }
-				    }
-
-				    if (remainingSeconds <= 0 || allCorrect) {
-				        countdown.stop();
-				        String answer = event.getActionCommand();
-
-				        if (roundNumber == totalRounds) {
-				            previewAbortButton.setEnabled(false);
-				            previewRoom.showRoundEnd(answer, 0, !allCorrect);
-				            previewRoom.showGameCompleted(previewRoom.buildPreviewStandings(), answer);
-				        } else {
-				        	previewRoom.showRoundEnd(answer, 3, !allCorrect);
-				            previewTransitionTimer.setActionCommand("next");
-				            previewRoom.showRoundCountdown(3);
-				            previewTransitionTimer.restart();
-				        }
-				    }
-				});
-
-				previewTransitionTimer.addActionListener(event -> {
-					if (previewRoom.roundCountdownSeconds == 0) {
-					    previewTransitionTimer.stop();
-					    return;
-					}
-
-					if (previewRoom.roundCountdownSeconds > 1) {
-					    previewRoom.showRoundCountdown(previewRoom.roundCountdownSeconds - 1);
-					    return;
-					}
-
-					previewTransitionTimer.stop();
-				    boolean retry = "retry".equals(event.getActionCommand());
-				    int nextRound = previewRoom.currentRoundNumber + (retry ? 0 : 1);
-				    int playerCount = previewRoom.playerTable.getRowCount();
-				    int drawerRow = (nextRound - 1) % playerCount;
-				    String drawer = (String) previewRoom.playerTable.getValueAt(drawerRow, 0);
-
-				    int wordIndex = nextRound - 1;
-				    if (playerCount < samplePlayers.length) {
-				        wordIndex++;
-				    }
-				    String word = previewWords.get(wordIndex);
-
-				    previewRoom.startRound(nextRound, totalRounds, drawer, roundSeconds);
-				    if (previewNickname.equals(drawer)) {
-				        previewRoom.showWord(word);
-				    } else {
-				        previewRoom.showWordLength(word.length());
-				    }
-
-				    previewTimer.setActionCommand(word);
-				    previewTimer.restart();
-				});
-
-				frame.addWindowListener(new WindowAdapter() {
-				    @Override
-				    public void windowClosed(WindowEvent event) {
-				    	previewAudio.close();
-				        previewTimer.stop();
-				        previewTransitionTimer.stop();
-				    }
-				});
-
-				previewRoom.setStartGameAction(() -> {
-				    previewAbortButton.setEnabled(true);
-				    previewRoom.updateScores(Map.of());
-
-				    String firstWord = previewWords.get(0);
-				    previewRoom.startRound(1, totalRounds, "그림왕", roundSeconds);
-				    previewRoom.showWord(firstWord);
-				    previewTimer.setActionCommand(firstWord);
-				    previewTimer.restart();
-				});
-				
-			previewRoom.appendSystemMessage("그림친구님이 입장했습니다.");
-			previewRoom.setChatSender(body -> {
-				previewRoom.appendChatMessage(previewNickname, body);
-			    return CompletableFuture.completedFuture(null);
-			});
-
-			JButton previewFinishButton = new JButton("12라운드 완료 미리보기");
-			previewFinishButton.addActionListener(event -> {
-				previewAbortButton.setEnabled(false);
-			    previewTimer.stop();
-			    previewTransitionTimer.stop();
-
-			    DefaultTableModel playerModel = (DefaultTableModel) previewRoom.playerTable.getModel();
-			    playerModel.setRowCount(0);
-			    for (Object[] player : samplePlayers) {
-			        playerModel.addRow(player);
-			    }
-
-			    previewRoom.startRound(12, 12, "그림왕", 140);
-			    previewRoom.showRoundEnd("아이스크림", 0, false);
-			    previewRoom.showGameCompleted(List.of(
-			            new FinalStanding("그림왕", 720, 1),
-			            new FinalStanding("스케치왕", 720, 1),
-			            new FinalStanding("그림친구", 500, 3),
-			            new FinalStanding("낙서왕", 500, 3)), "아이스크림");
-			});
-
-			previewAbortButton.addActionListener(event -> {
-			    previewTimer.stop();
-			    previewTransitionTimer.stop();
-			    previewAbortButton.setEnabled(false);
-
-			    DefaultTableModel playerModel =
-			            (DefaultTableModel) previewRoom.playerTable.getModel();
-			    playerModel.setRowCount(2);
-
-			    previewRoom.showGameAbortedForTooFewPlayers();
-			});
-
-			JButton previewHintButton = new JButton("초성 힌트 미리보기");
-			previewHintButton.addActionListener(event -> {
-			    previewTimer.stop();
-			    previewTransitionTimer.stop();
-			    previewAbortButton.setEnabled(true);
-
-			    String hintDrawer = "그림왕";
-			    previewRoom.startRound(3, totalRounds, hintDrawer, 45);
-
-			    if (previewNickname.equals(hintDrawer)) {
-			        previewRoom.showWord(hintPreviewWord);
-			    } else {
-			        previewRoom.showWordLength(hintPreviewWord.length());
-			    }
-
-			    previewTimer.setActionCommand(hintPreviewWord);
-			    previewTimer.restart();
-			});
-			
-			JPanel previewControls = new JPanel();
-			previewControls.add(previewFinishButton);
-			previewControls.add(previewAbortButton);
-			previewControls.add(previewHintButton);
-
-			JPanel previewContent = new JPanel(new BorderLayout());
-			previewContent.add(previewRoom, BorderLayout.CENTER);
-			previewContent.add(previewControls, BorderLayout.SOUTH);
-			frame.setContentPane(previewContent);
-			frame.setSize(1080, 660);
-			frame.setLocationRelativeTo(null);
-			frame.setVisible(true);
-		});
 	}
 }
